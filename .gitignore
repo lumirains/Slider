@@ -1,0 +1,12 @@
+# Godot 4 编辑器缓存与导入产物（必须忽略，否则每次协作都会冲突）
+.godot/
+
+# 导出产物
+build/
+export/
+*.pck
+*.zip
+
+# 系统文件
+.DS_Store
+Thumbs.db

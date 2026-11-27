@@ -28,7 +28,7 @@ func on_window_option_pressed():
 		window_option.text = "Fullscreen"
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		window_option.text = "Windowe"
+		window_option.text = "Windowed"
 
 
 func on_audio_option_pressed():

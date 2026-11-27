@@ -1,7 +1,7 @@
 [gd_scene load_steps=11 format=3 uid="uid://bb3vtlfovpr0y"]
 
 [ext_resource type="Script" uid="uid://b8ltolco5bksl" path="res://Scene/Player/enemy.gd" id="1_lf78k"]
-[ext_resource type="Shader" uid="uid://duerdiaf2xbhb" path="res://assert/Shader/enemy_border.gdshader" id="1_uag0e"]
+[ext_resource type="Shader" uid="uid://duerdiaf2xbhb" path="res://assets/Shader/enemy_border.gdshader" id="1_uag0e"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_8s2pu"]
 shader = ExtResource("1_uag0e")

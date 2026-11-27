@@ -28,12 +28,12 @@ func on_gameover():
 
 
 func on_add_enemy():
-	var enemy_scence_instance = enemy_scene.instantiate() as Node2D
+	var enemy_instance = enemy_scene.instantiate() as Node2D
 	
 	var random_x = randf_range(32, 1280-32)
 	var random_y = randf_range(96, 720-96)
 	
-	enemy_scence_instance.global_position = Vector2(random_x, random_y)
-	get_tree().get_first_node_in_group("enemies").add_child(enemy_scence_instance)
+	enemy_instance.global_position = Vector2(random_x, random_y)
+	get_tree().get_first_node_in_group("enemies").add_child(enemy_instance)
 	
 	timer.start(randf()+1)

@@ -76,7 +76,12 @@ unique_name_in_owner = true
 
 [node name="Respawn" type="CanvasLayer" parent="."]
 
-[node name="RespawnTimer" type="Timer" parent="Respawn"]
+[node name="RespawnTimer1" type="Timer" parent="Respawn"]
+unique_name_in_owner = true
+wait_time = 5.2
+one_shot = true
+
+[node name="RespawnTimer2" type="Timer" parent="Respawn"]
 unique_name_in_owner = true
 wait_time = 5.2
 one_shot = true
