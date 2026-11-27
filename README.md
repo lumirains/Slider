@@ -56,7 +56,7 @@ The only goal is to **destroy the opponent in a head-to-head battle**.
 
 ## 读代码的话，从这里开始
 
-这个项目不大（13 个脚本，约 900 行），结构是刻意做得可以顺着读的。建议顺序：
+这个项目不大（15 个脚本，约 1200 行，其中近一半是注释），结构是刻意做得可以顺着读的。建议顺序：
 
 1. `Scene/UI/main_menu.tscn` + `main_menu.gd` — 最薄的入口，看一次"点按钮 → 切场景"是怎么完成的
 2. `Scene/main.tscn` — 先只看场景树，不看脚本，弄清谁是谁的孩子
