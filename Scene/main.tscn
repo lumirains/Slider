@@ -1,11 +1,10 @@
-[gd_scene load_steps=19 format=3 uid="uid://dmusdxi7gpik6"]
+[gd_scene load_steps=18 format=3 uid="uid://dmusdxi7gpik6"]
 
 [ext_resource type="Script" uid="uid://c08gu36inmer8" path="res://Scene/main.gd" id="1_1uxxj"]
 [ext_resource type="PackedScene" uid="uid://c21lyvai7welo" path="res://Scene/UI/back_ground.tscn" id="1_4q8kg"]
 [ext_resource type="PackedScene" uid="uid://1ukxyy0pgbxw" path="res://Scene/Player/player.tscn" id="2_owr28"]
 [ext_resource type="PackedScene" uid="uid://c2f1f2dlrveog" path="res://Scene/UI/fore_ground.tscn" id="2_utnso"]
 [ext_resource type="PackedScene" uid="uid://dli8a0xf66wd8" path="res://Scene/UI/pause_menu.tscn" id="3_2d5jc"]
-[ext_resource type="PackedScene" uid="uid://74qodqlakjxk" path="res://Scene/UI/change_scene.tscn" id="4_qucid"]
 [ext_resource type="Theme" uid="uid://dh8dblbdpjymt" path="res://Scene/UI/theme.tres" id="5_it001"]
 [ext_resource type="PackedScene" uid="uid://b0ii8halcapn8" path="res://Scene/Player/enemy_component.tscn" id="5_qtddb"]
 [ext_resource type="PackedScene" uid="uid://bqo5m5swcbnf8" path="res://Scene/UI/time_component.tscn" id="6_i5sv4"]
@@ -55,9 +54,9 @@ hue_variation_max = 0.95
 script = ExtResource("1_1uxxj")
 player_scene = ExtResource("2_owr28")
 pause_menu_scene = ExtResource("3_2d5jc")
-change_scene_scene = ExtResource("4_qucid")
 
 [node name="ModeChoose" parent="." instance=ExtResource("10_4vsge")]
+unique_name_in_owner = true
 
 [node name="EnemyComponent" parent="." instance=ExtResource("5_qtddb")]
 unique_name_in_owner = true

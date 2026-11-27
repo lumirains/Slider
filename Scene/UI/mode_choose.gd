@@ -1,66 +1,102 @@
+## 模式选择面板：对局开始前叠在对局场景上，选模式和时长。
+##
+## 负责：
+## - 切换模式（纯净 / 限时）
+## - 调整限时模式的时长
+## - 按下开始后发出 mode_selected，然后把自己移除
+##
+## 不负责：
+## - 真正启动计时和敌人生成（Main 收到 mode_selected 后处理）
+##
+## 约束：
+## 本面板出现时整棵树是暂停的（见 _ready），所以 mode_choose.tscn 的根节点
+## 必须设 process_mode = ALWAYS，否则按钮点不动、本脚本也不会响应输入。
 extends CanvasLayer
 
-@export var change_scene_scene: PackedScene
+## 按下开始时发出。duration_seconds 只在限时模式有意义。
+signal mode_selected(mode: int, duration_seconds: int)
 
-@onready var information = %Information
-@onready var adjust_time = %AdjustTime
-@onready var minus = %Minus
-@onready var time = %Time
-@onready var plus = %Plus
-@onready var timing_mode = %TimingMode
-@onready var pure_mode = %PureMode
-@onready var start = %Start
+## 时长调整的步长，单位秒。
+const TIME_STEP: int = 30
 
-var time_count: int = 120
-var select_mode: String = "pure"
+## 初始时长，单位秒。
+const DEFAULT_DURATION: int = 120
+
+## 时长文本"抖一下"的持续时间，单位秒。
+const POP_DURATION: float = 0.1
+
+@onready var information: Label = %Information
+@onready var adjust_time: HBoxContainer = %AdjustTime
+@onready var minus: Button = %Minus
+@onready var time: RichTextLabel = %Time
+@onready var plus: Button = %Plus
+@onready var timing_mode: Button = %TimingMode
+@onready var pure_mode: Button = %PureMode
+@onready var start: Button = %Start
+
+var _selected_mode: int = GameMode.PURE
+var _duration: int = DEFAULT_DURATION
+
+# 时长文本抖动的序号，用处和 Main._score_pop_id 一样：
+# 连按加号时，前一次的回调不能把后一次刚设好的文本抹掉。
+var _pop_id: int = 0
 
 
-func _ready():
+func _ready() -> void:
+	# 对局场景已经在背后跑起来了，先冻住，等玩家选完模式再继续。
 	get_tree().paused = true
-	timing_mode.pressed.connect(on_select_timing_mode)
-	pure_mode.pressed.connect(on_select_pure_mode)
-	start.pressed.connect(on_start)
-	plus.pressed.connect(on_plus_time)
-	minus.pressed.connect(on_minus_time)
+
+	timing_mode.pressed.connect(_on_timing_mode_pressed)
+	pure_mode.pressed.connect(_on_pure_mode_pressed)
+	start.pressed.connect(_on_start_pressed)
+	plus.pressed.connect(_on_plus_pressed)
+	minus.pressed.connect(_on_minus_pressed)
 
 
-func update_time():
-	@warning_ignore("integer_division")
-	var minute: int = time_count / 60
-	var second: int = time_count % 60
-	
+## 显示时长，并让数字抖一下，给出"确实改了"的反馈。
+func _update_time_text() -> void:
+	_pop_id += 1
+	var current_pop: int = _pop_id
+
+	var minute := floori(_duration / 60.0)
+	var second := _duration % 60
+
 	time.text = "[center][wave freq=50 amp=80]%d:%02d" % [minute, second]
-	await get_tree().create_timer(0.1).timeout
+	await get_tree().create_timer(POP_DURATION).timeout
+
+	if current_pop != _pop_id:
+		return
+
 	time.text = "[center]%d:%02d" % [minute, second]
 
 
-func on_select_timing_mode():
+func _on_timing_mode_pressed() -> void:
 	adjust_time.visible = true
 	information.text = "Timing mode selected"
-	select_mode = "timing"
+	_selected_mode = GameMode.TIMED
 
 
-func on_select_pure_mode():
+func _on_pure_mode_pressed() -> void:
 	adjust_time.visible = false
 	information.text = "Pure mode selected"
-	select_mode = "pure"
+	_selected_mode = GameMode.PURE
 
 
-func on_start():
-	owner.mode.emit(select_mode, time_count)
-	
-	var change_scene_instance = change_scene_scene.instantiate() as CanvasLayer
-	get_tree().root.add_child(change_scene_instance)
-	await change_scene_instance.change_scene_ready
+func _on_start_pressed() -> void:
+	# 先通知 Main 开始（它会把计时和敌人生成挂上），再盖一层遮罩把自己撤掉。
+	# 顺序不能反：遮罩铺满需要 0.3 秒，这期间 Main 应该已经在跑了。
+	mode_selected.emit(_selected_mode, _duration)
+
+	await SceneLoader.cover()
 	get_tree().paused = false
-	self.queue_free()
+	queue_free()
 
 
-func on_plus_time():
-	time_count += 30
-	update_time()
+func _on_plus_pressed() -> void:
+	_duration += TIME_STEP
+	_update_time_text()
 
 
-func on_minus_time():
-	time_count = max(0, time_count - 30)
-	update_time()
+func _on_minus_pressed() -> void:
+	_duration = maxi(0, _duration - TIME_STEP)
+	_update_time_text()

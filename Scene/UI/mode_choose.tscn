@@ -1,7 +1,6 @@
-[gd_scene load_steps=9 format=3 uid="uid://uwl63ofvgswb"]
+[gd_scene load_steps=8 format=3 uid="uid://uwl63ofvgswb"]
 
 [ext_resource type="Script" uid="uid://bwhmbc1wrjkyu" path="res://Scene/UI/mode_choose.gd" id="1_yuo81"]
-[ext_resource type="PackedScene" uid="uid://74qodqlakjxk" path="res://Scene/UI/change_scene.tscn" id="2_hwu5f"]
 [ext_resource type="PackedScene" uid="uid://c2f1f2dlrveog" path="res://Scene/UI/fore_ground.tscn" id="2_prf3v"]
 [ext_resource type="Shader" uid="uid://cpam8dlvxiucc" path="res://assets/Shader/in_game_background.gdshader" id="3_rq5me"]
 [ext_resource type="Theme" uid="uid://dh8dblbdpjymt" path="res://Scene/UI/theme.tres" id="4_qdu8q"]
@@ -36,7 +35,6 @@ shader_parameter/Alpha = 0.6
 process_mode = 3
 layer = 3
 script = ExtResource("1_yuo81")
-change_scene_scene = ExtResource("2_hwu5f")
 
 [node name="BackGround" type="CanvasLayer" parent="."]
 layer = 3

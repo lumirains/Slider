@@ -1,33 +1,47 @@
 ## 对局编排层：创建玩家、驱动计时、持有比分、管理死亡与复活。
 ##
 ## 负责：
-## - 按所选模式启动倒计时或敌人生成
-## - 实例化玩家，监听 player_die，为每个玩家独立计时复活
-## - 持有双方比分（跨实体的状态只在这里）
-## - 结算演出与暂停菜单
+## - 实例化两个玩家，接住他们的 player_die 和 hit_landed
+## - 收到命中后决定加几分（分数只在这里算，别的地方不碰）
+## - 每个玩家死了就单独计时，到点重生
+## - 结算演出、暂停菜单、退出对局
 ##
 ## 不负责：
-## - 玩家如何移动（player.gd）
-## - 命中判定与加分类型（inspector.gd）
-## - 敌人如何生成（enemy_component.gd）
+## - 玩家怎么动（player.gd）
+## - 撞上了什么（inspector.gd）
+## - 敌人怎么生成（enemy_component.gd）
+## - 时间怎么走（time_component.gd）
 ##
 ## 约束：
-## - 两个玩家的复活计时互不干扰，各用一个 Timer，不共享
+## - 跨实体的状态（比分、游戏阶段）只存在这里，玩家自己不持有
+## - 两个复活计时器各管一个玩家，共用一个的话，后死的人会重置先死的人的倒计时
 ## - 比分抖动动画带序号，后一次得分会作废前一次的复位协程
+##
+## 已知限制（想继续改造的话从这里下手）：
+## 整个世界（Players / Enemies）挂在 BackGround 这个 CanvasLayer 下面，
+## 死亡推镜是靠缩放这个 layer 实现的。这等于没有摄像机，以后想加镜头跟随
+## 就得把玩家移出 CanvasLayer 并引入 Camera2D，同时会改变推镜的观感。
 extends Node2D
 
-## 比分抖动动画的持续时间，单位秒。
-const SCORE_POP_DURATION := 0.1
+## 撞到敌人得几分。
+const SCORE_HIT_ENEMY: int = 1
+## 撞到对手得几分。
+const SCORE_HIT_PLAYER: int = 10
 
-## 玩家出生点，单位 px。
-## TODO: 改成按视口比例算，现在写死的是 1280x720 下的坐标。
-const PLAYER_SPAWN_1 := Vector2(360, 360)
-const PLAYER_SPAWN_2 := Vector2(920, 360)
+## 比分数字"抖一下"的持续时间，单位秒。
+const SCORE_POP_DURATION: float = 0.1
+
+## 出生点相对视口的横向比例：1P 在左 1/4，2P 在右 3/4，纵向居中。
+const SPAWN_X_RATIO_1: float = 0.25
+const SPAWN_X_RATIO_2: float = 0.75
+
+## 复活等待时间在 main.tscn 的 RespawnTimer1 / RespawnTimer2 上设置（5.2 秒），
+## 两个计时器的 wait_time 必须一致。
 
 @export var player_scene: PackedScene
 @export var pause_menu_scene: PackedScene
-@export var change_scene_scene: PackedScene
 
+@onready var mode_choose = %ModeChoose
 @onready var time_component = %TimeComponent
 @onready var enemy_component = %EnemyComponent
 @onready var players: Node2D = %Players
@@ -46,18 +60,19 @@ const PLAYER_SPAWN_2 := Vector2(920, 360)
 var player_1_instance: Player
 var player_2_instance: Player
 
-var game_over_flag: bool = false
-var game_mode: bool = false  # true = 限时模式，false = 纯净模式
+## 结算演出期间为 true，用来屏蔽暂停菜单。
+var _is_game_over: bool = false
+
+## 是否在限时模式。只有限时模式才需要每帧刷新倒计时文本。
+var _is_timed_mode: bool = false
 
 var player_1_score_num: int = 0
 var player_2_score_num: int = 0
 var time_count_num: int = 0
 
 # 每个玩家当前那次抖动动画的序号，用来作废过期的复位协程。
+# 下标 0 是 1P，1 是 2P。
 var _score_pop_id: Array[int] = [0, 0]
-
-signal mode
-signal player_score_changed
 
 
 func _ready() -> void:
@@ -66,38 +81,42 @@ func _ready() -> void:
 
 	respawn_time_information.visible = false
 
-	player_score_changed.connect(on_player_score_changed)
-	mode.connect(on_mode_select)
-	time_component.add_one_second.connect(on_add_one_second)
-	time_component.gameover.connect(on_game_over)
+	mode_choose.mode_selected.connect(_on_mode_selected)
+	time_component.add_one_second.connect(_on_add_one_second)
+	time_component.gameover.connect(_on_game_over)
 
 
 func _process(_delta: float) -> void:
-	if game_mode:
-		update_count_down()
+	if _is_timed_mode:
+		_update_count_down()
 
-	# 复活倒计时由两个计时器直接推导，不额外维护标志位。
+	# 复活倒计时直接由两个计时器的剩余时间推导，不另外维护一个标志位。
+	# 谁都没在等复活时，label 是隐藏的，这里就不用算。
 	if not respawn_time_information.visible:
 		return
 
 	respawn_time_information.text = "%.1f" % maxf(respawn_timer_1.time_left, respawn_timer_2.time_left)
 
 
-func on_mode_select(select_mode: String, time_count_para: int) -> void:
-	if select_mode == "timing":
-		game_mode = true
+## 由 ModeChoose 在按下开始时调用。
+func _on_mode_selected(mode: int, duration_seconds: int) -> void:
+	_is_timed_mode = mode == GameMode.TIMED
 
-	time_component.choose_game_mode(game_mode, time_count_para)
-	enemy_component.set_up(game_mode)
+	time_component.choose_game_mode(mode, duration_seconds)
+	enemy_component.set_up(mode)
 
+	# 对局中用键盘/手柄，鼠标藏起来，避免光标停在画面中间。
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
 
 
+## 创建一个玩家并接上它的信号。复活时也走这里，所以两条路径的初始化一致。
 func add_player(player_id: bool) -> void:
 	var instance: Player = player_scene.instantiate()
 	instance.player_id = player_id
-	instance.global_position = PLAYER_SPAWN_1 if player_id else PLAYER_SPAWN_2
-	instance.player_die.connect(on_player_die)
+	instance.global_position = _spawn_position(player_id)
+
+	instance.player_die.connect(_on_player_die)
+	instance.hit_landed.connect(_on_player_hit)
 
 	players.add_child(instance)
 
@@ -109,36 +128,51 @@ func add_player(player_id: bool) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if game_over_flag:
+		if _is_game_over:
 			return
 
-		var pause_menu_instance = pause_menu_scene.instantiate() as CanvasLayer
+		# 暂停菜单只能有一层。没有这个检查时快速按两下 ESC
+		# 会叠出两个暂停菜单，关掉一个还剩一个。
+		if _has_pause_menu():
+			return
+
+		var pause_menu_instance: PauseMenu = pause_menu_scene.instantiate()
 		add_child(pause_menu_instance)
 
 	if event.is_action_pressed("exit"):
 		exit()
 
 
+## 退回主菜单。清掉时间缩放和暂停状态，否则新场景一开场就是慢动作。
 func exit() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	var change_scene_instance = change_scene_scene.instantiate() as CanvasLayer
-	get_tree().root.add_child(change_scene_instance)
 
-	await change_scene_instance.change_scene_ready
-	get_tree().change_scene_to_file("res://Scene/UI/main_menu.tscn")
+	SceneLoader.change_to("res://Scene/UI/main_menu.tscn")
 
 
-func on_player_score_changed(count: int, player_id: bool) -> void:
+## 玩家撞到东西：决定加几分，然后交给 _add_score 显示。
+func _on_player_hit(player_id: bool, victim: Node2D) -> void:
+	# 敌人是 StaticBody2D（自己不动），玩家是 CharacterBody2D（会动）。
+	# 这里用类型区分记分规则，改动记分方式只需要动上面两个常量。
+	var points := SCORE_HIT_ENEMY if victim is StaticBody2D else SCORE_HIT_PLAYER
+	_add_score(points, player_id)
+
+
+## 加分并让分数抖一下。
+## 抖动分两步：先换成带 [wave] 的文本，0.1 秒后换回普通文本。
+## 如果这 0.1 秒内又得了一次分，前一次的"换回"必须作废，
+## 否则会把新分数刚设好的抖动文本抹掉。_score_pop_id 就是干这个的。
+func _add_score(points: int, player_id: bool) -> void:
 	var label: RichTextLabel
 	var value: int
 
 	if player_id:
-		player_1_score_num = maxi(player_1_score_num + count, 0)
+		player_1_score_num = maxi(player_1_score_num + points, 0)
 		label = player_1_score
 		value = player_1_score_num
 	else:
-		player_2_score_num = maxi(player_2_score_num + count, 0)
+		player_2_score_num = maxi(player_2_score_num + points, 0)
 		label = player_2_score
 		value = player_2_score_num
 
@@ -149,13 +183,14 @@ func on_player_score_changed(count: int, player_id: bool) -> void:
 	label.text = "[center][wave freq=50 amp=80]%d" % [value]
 	await get_tree().create_timer(SCORE_POP_DURATION).timeout
 
-	# 期间又得分了：这次复位作废，交给最新那次收尾。
 	if pop_id != _score_pop_id[slot]:
 		return
 
 	label.text = "[center]%d" % [value]
 
 
+## 玩家死亡后的镜头演出：以死亡点为焦点推近，再退回。
+## 注意这是缩放整个 BackGround 画布层，不是摄像机（见文件头的已知限制）。
 func die_effect(player_position: Vector2) -> void:
 	var tween_zoom_in := create_tween()
 	tween_zoom_in.parallel().tween_property(back_ground, "scale", Vector2(2.0, 2.0), 0.4)\
@@ -172,9 +207,11 @@ func die_effect(player_position: Vector2) -> void:
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 
 
-func on_player_die(player_id: bool, player_position: Vector2) -> void:
+## 玩家死亡：播演出、显示倒计时、到点重生。
+func _on_player_die(player_id: bool, player_position: Vector2) -> void:
 	die_effect(player_position)
 
+	# 倒计时的数字用死者队伍的颜色，一眼能看出在等谁。
 	if player_id:
 		respawn_time_information.add_theme_color_override("font_color", Color(1, 0.18, 0.198))
 	else:
@@ -186,7 +223,8 @@ func on_player_die(player_id: bool, player_position: Vector2) -> void:
 	tween_show.tween_property(respawn_time_information, "scale", Vector2(1.4, 1.4), 0.2)
 	tween_show.tween_property(respawn_time_information, "scale", Vector2.ONE, 0.1)
 
-	# 每个玩家用各自的计时器：两个人同时阵亡时互不重置对方的倒计时。
+	# 每人一个计时器。共用一个的话，第二个人死亡会把第一个人的倒计时重置，
+	# 先死的人会被无限拖后。
 	var timer: Timer = respawn_timer_1 if player_id else respawn_timer_2
 	timer.start()
 
@@ -198,31 +236,34 @@ func on_player_die(player_id: bool, player_position: Vector2) -> void:
 
 	await tween_hide.finished
 
-	# 另一个玩家可能还在等复活，那就把倒计时留给他的计时器继续显示。
+	# 另一个人可能还在等复活，那就把倒计时留给他继续显示。
 	if respawn_timer_1.time_left <= 0.0 and respawn_timer_2.time_left <= 0.0:
 		respawn_time_information.visible = false
 
 	add_player(player_id)
 
 
-func on_add_one_second() -> void:
+## 纯净模式的正计时：每秒累加，显示成 分:秒。
+func _on_add_one_second() -> void:
 	time_count_num += 1
+
 	var minute := floori(time_count_num / 60.0)
 	var second := time_count_num % 60
-
 	time_count.text = "%d:%02d" % [minute, second]
 
 
-func update_count_down() -> void:
+## 限时模式的倒计时：把剩余秒数格式化成 分:秒。
+func _update_count_down() -> void:
 	var left: int = time_component.left_time
+
 	var minute := floori(left / 60.0)
 	var second := left % 60
-
 	time_count.text = "%d:%02d" % [minute, second]
 
 
-func on_game_over() -> void:
-	game_over_flag = true
+## 结算：弹出 GAME OVER、放烟花、把比分从底部推到中央，最后自动回主菜单。
+func _on_game_over() -> void:
+	_is_game_over = true
 	respawn_time_information.visible = false
 
 	firework.emitting = true
@@ -235,6 +276,7 @@ func on_game_over() -> void:
 	tween_game_over.tween_property(game_over, "scale", Vector2.ONE, 0.1)\
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 
+	# 比分先缩掉，把 margin/separation 改大（看起来像移到画面中央），再弹回来。
 	var tween_score_bottom_in := create_tween()
 	tween_score_bottom_in.tween_property(score_bottom, "scale", Vector2(1.2, 1.2), 0.2)\
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
@@ -259,5 +301,21 @@ func on_game_over() -> void:
 	get_tree().paused = true
 	Engine.time_scale = 1.0
 
-	await get_tree().create_timer(4).timeout
+	await get_tree().create_timer(4.0).timeout
 	exit()
+
+
+## 场上是否已经有一个暂停菜单。用类型判断而不是节点名，
+## 因为同名节点被加两次时引擎会自动改名（PauseMenu2），按名字找会漏。
+func _has_pause_menu() -> bool:
+	for child in get_children():
+		if child is PauseMenu:
+			return true
+	return false
+
+
+## 出生点：按视口比例算，不写死坐标。
+func _spawn_position(player_id: bool) -> Vector2:
+	var view := get_viewport_rect().size
+	var x_ratio := SPAWN_X_RATIO_1 if player_id else SPAWN_X_RATIO_2
+	return Vector2(view.x * x_ratio, view.y * 0.5)
