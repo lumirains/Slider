@@ -13,6 +13,8 @@
 | `assets/Shader/crt_moniter.gdshader` | [godotshaders.com/shader/VHS-and-CRT-monitor-effect](https://godotshaders.com/shader/VHS-and-CRT-monitor-effect) | godotshaders 社区 | CC0 | 未修改 |
 | `assets/fonts/Kaph-Regular.ttf` | [Kaph](https://github.com/GGBotNet) | GGBotNet | SIL OFL 1.1（全文见 `assets/fonts/OFL.txt`） | 未修改 |
 | `assets/Circuit Duel.mp3` | 自制，AI 生成（生成工具与日期待补） | Haoyu Cao | MIT（随本仓库） | 清除了 ID3 元数据标签 |
+| `assets/Silent Standoff.mp3` | 自制，AI 生成（生成工具与日期待补） | Haoyu Cao | MIT（随本仓库） | 清除了 ID3 元数据标签（含内嵌封面流） |
+| `assets/Systems Online.mp3` | 自制，AI 生成（生成工具与日期待补） | Haoyu Cao | MIT（随本仓库） | 清除了 ID3 元数据标签（含内嵌封面流） |
 | `assets/cover.png` | 自己的对局截图（待确认） | Haoyu Cao | MIT（随本仓库） | —— |
 | `assets/option_ui.png` | 自制的操作说明图（待确认） | Haoyu Cao | MIT（随本仓库） | —— |
 | `icon.svg` | Godot 引擎自带默认图标（待替换为自制图标） | Godot Engine 社区 | MIT（随 Godot 源码） | 未修改 |
