@@ -191,9 +191,7 @@ func exit() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 
-	# SceneLoader 是 autoload 单例；裸标识符在逐脚本 --check-only 的会话里编译不过
-	# （见 scene_loader.gd 文件头），所以用 /root 路径取，运行期与裸标识符等价。
-	get_node("/root/SceneLoader").change_to("res://Scene/UI/main_menu.tscn")
+	SceneLoader.change_to("res://Scene/UI/main_menu.tscn")
 
 
 ## 玩家撞到东西：决定加几分，然后交给 _add_score 显示。
