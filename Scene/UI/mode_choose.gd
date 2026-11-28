@@ -105,7 +105,9 @@ func _on_start_pressed() -> void:
 	# 顺序不能反：遮罩铺满需要 0.3 秒，这期间 Main 应该已经在跑了。
 	mode_selected.emit(_selected_mode, _selected_opponent, _duration)
 
-	await SceneLoader.cover()
+	# SceneLoader 是 autoload 单例；裸标识符在逐脚本 --check-only 的会话里编译不过
+	# （见 scene_loader.gd 文件头），所以用 /root 路径取，运行期与裸标识符等价。
+	await get_node("/root/SceneLoader").cover()
 	get_tree().paused = false
 	queue_free()
 

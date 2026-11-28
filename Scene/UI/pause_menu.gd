@@ -32,4 +32,6 @@ func back_to_game() -> void:
 
 func back_to_menu() -> void:
 	get_tree().paused = false
-	SceneLoader.change_to("res://Scene/UI/main_menu.tscn")
+	# SceneLoader 是 autoload 单例；裸标识符在逐脚本 --check-only 的会话里编译不过
+	# （见 scene_loader.gd 文件头），所以用 /root 路径取，运行期与裸标识符等价。
+	get_node("/root/SceneLoader").change_to("res://Scene/UI/main_menu.tscn")
