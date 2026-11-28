@@ -8,13 +8,18 @@
 ## 0. 许可证与素材清偿（挂 MIT 的前置条件）
 
 MIT 只覆盖代码。素材不干净就挂 MIT，等于对所有东西宣称所有权，比没有许可证更糟。
-（2026-11-28：全部 shader 已重写并统一三行文件头，字体已迁 `assets/fonts/` 附 OFL.txt，
-LICENSE / CREDITS 已挂，Goodnightmare 已删，验收 `grep -L "许可"` 已通过。剩余项：）
+（2026-11-28：border / scan_line / enemy_border 已重写，字体已迁 `assets/fonts/` 附 OFL.txt，
+LICENSE / CREDITS 已挂，Goodnightmare 已删。转场与背景两个 shader 按用户决定还原为原版，
+授权问题随之挂起，文件头已如实标注。剩余项：）
 
+- [ ] `assets/Shader/change_scene.gdshader`（Balatro 移植）重写或移除，否则不能挂 MIT
+- [ ] `assets/Shader/in_game_background.gdshader`（Shadertoy mtfBRr，默认 CC BY-NC-SA）定案：溯源作者许可，或重写
 - [ ] `Circuit Duel.mp3` 在 CREDITS 补记生成工具与日期（ID3 已清完）
 - [ ] `cover.png` 确认归属（看图是对局截图，应为自制；外部素材 = 记来源）
 - [ ] `option_ui.png` 确认归属（操作说明图，键位与 project.godot 一致，应为自制）
 - [ ] `icon.svg` 换回自制图标（仓库历史里始终是 Godot 默认图标；自制版如果还在别的副本里，放进来即可）
+
+**验收**：`grep -L "许可" assets/Shader/*.gdshader` 输出为空（文件头已统一，含还原的两个）。
 
 ---
 

@@ -1,62 +1,66 @@
-// 来源：自写。原型是 Balatro 转场 shader 的移植版，因风格不合与分辨率问题
-//       已按用户要求完全重写，未沿用原型代码。
-// 许可：MIT（随本仓库）
-// 修改：——（原创实现）
-//
-// 转场：黑洞吞噬。
-// progress 由 change_scene.gd 驱动：
-//   0.0  画面原样透出（shader 是恒等拷贝，肉眼不可见）
-//   0->1 画面被中心黑洞拉扯、旋转、吞没；视界外的吸积盘亮圈收拢
-//   1.0  全屏纯黑，可以安全切场景；反向播放即揭幕
-// 坐标全部基于 UV 并做宽高比校正，任何分辨率下黑洞都是正圆。
+// 来源：Balatro 源码移植（原注释见下），授权问题挂起，处理方式待定（ROADMAP 0.1）
+// 许可：未获授权——仓库挂 MIT 期间此文件是已知未清偿项
+// 修改：未修改（仅加本三行头注释）
+
 shader_type canvas_item;
+//took it directly from balatro source code
+//buy balatro now: https://www.playbalatro.com
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
 
-// 演出进度。
-uniform float progress : hint_range(0.0, 1.0) = 0.0;
-// 黑洞中心，屏幕比例坐标。
-uniform vec2 hole_center = vec2(0.5, 0.5);
-// 吞没后的颜色。
-uniform vec4 hole_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-// 吸积盘亮边颜色。
-uniform vec4 rim_color : source_color = vec4(0.2, 0.75, 0.9, 1.0);
+uniform highp float spin_rotation_speed = 2.0;
+uniform highp float move_speed = 2.0;
+uniform highp vec2 offset = vec2(0., 0.);
+uniform highp vec4 colour_1 : source_color = vec4(0.517, 0.769, 0.833, 1.0);
+uniform highp vec4 colour_2 : source_color = vec4(0.0, 0.42, 0.706, 1.0);
+uniform highp vec4 colour_3 : source_color = vec4(0.581, 0.193, 0.113, 1.0);
+uniform highp float contrast = 3.5;
+uniform highp float lighting = 0.4;
+uniform highp float spin_amount = 0.25;
+uniform highp float pixel_filter = 740.;
+uniform bool is_rotating = false;
+#define SPIN_EASE 1.0
+
+
+vec4 effect(vec2 screenSize, vec2 screen_coords){
+
+	highp float pixel_size = length(screenSize.xy) / pixel_filter;
+    highp vec2 uv = (floor(screen_coords.xy*(1./pixel_size))*pixel_size - 0.5*screenSize.xy)/length(screenSize.xy) - offset;
+    highp float uv_len = length(uv);
+
+
+    highp float speed = (spin_rotation_speed*SPIN_EASE*0.2);
+	if(is_rotating){
+		speed = TIME * speed;
+	}
+	speed += 302.2;
+    highp float new_pixel_angle = (atan(uv.y, uv.x)) + speed - SPIN_EASE*20.*(1.*spin_amount*uv_len + (1. - 1.*spin_amount));
+    highp vec2 mid = (screenSize.xy/length(screenSize.xy))/2.;
+    uv = (vec2((uv_len * cos(new_pixel_angle) + mid.x), (uv_len * sin(new_pixel_angle) + mid.y)) - mid);
+
+    uv *= 30.;
+    speed = TIME*(move_speed);
+	highp vec2 uv2 = vec2(uv.x+uv.y);
+
+	for(int i=0; i < 5; i++) {
+		uv2 += sin(max(uv.x, uv.y)) + uv;
+		uv  += 0.5*vec2(cos(5.1123314 + 0.353*uv2.y + speed*0.131121),sin(uv2.x - 0.113*speed));
+		uv  -= 1.0*cos(uv.x + uv.y) - 1.0*sin(uv.x*0.711 - uv.y);
+	}
+
+
+    highp float contrast_mod = (0.25*contrast + 0.5*spin_amount + 1.2);
+	highp float paint_res = min(2., max(0.,length(uv)*(0.035)*contrast_mod));
+    highp float c1p = max(0.,1. - contrast_mod*abs(1.-paint_res));
+    highp float c2p = max(0.,1. - contrast_mod*abs(paint_res));
+    highp float c3p = 1. - min(1., c1p + c2p);
+
+	highp float ligth = (lighting - 0.2) * max(c1p*5. - 4., 0.) + lighting * max(c2p*5. - 4., 0.);
+	highp vec4 ret_col = (0.3/contrast)*colour_1 + (1. - 0.3/contrast)*(colour_1*c1p + colour_2*c2p + vec4(c3p*colour_3.rgb, c3p*colour_1.a)) + ligth;
+	return ret_col;
+}
+
 
 void fragment() {
-	// 宽高比校正：x 方向按屏幕比例放大，圆在拉伸后仍是圆
-	vec2 px = SCREEN_PIXEL_SIZE;
-	vec2 aspect = vec2(px.y / px.x, 1.0);
-	vec2 p = (UV - hole_center) * aspect;
-	float r = length(p);
-	float max_r = length(aspect * vec2(0.5, 0.5));
-
-	// 视界半径随进度扩张；平方让吞没感集中在后半段爆发
-	float horizon = max_r * 1.5 * progress * progress;
-
-	// 引力透镜：越靠近视界，画面被拉向中心越狠（1/r 型偏折）
-	float pull = progress * 0.12 / max(r, 0.05);
-	// 吸积盘拖拽：靠中心的画面绕洞旋转，同样随 1/r 增强
-	float swirl = progress * 0.8 / max(r, 0.12);
-	float c = cos(swirl);
-	float s = sin(swirl);
-	p = mat2(vec2(c, s), vec2(-s, c)) * p;
-	p *= max(1.0 - pull, 0.0);
-
-	vec2 uv = p / aspect + hole_center;
-	vec3 screen = texture(screen_tex, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
-
-	// 吸积盘：贴着视界外沿的窄亮圈，往内缘混入白热色
-	float rim_band = progress
-		* smoothstep(horizon, horizon + 0.04, r)
-		* (1.0 - smoothstep(horizon + 0.06, horizon + 0.28, r));
-	vec3 rim = mix(rim_color.rgb, vec3(1.0), 0.45) * rim_band * (0.5 + 0.9 * progress);
-
-	vec3 col = screen * (1.0 - rim_band);
-	col = mix(col, hole_color.rgb, step(r, horizon));
-	col += rim;
-
-	// 尾段整体压黑，保证 progress = 1 时绝对全黑，遮住切场景那一帧
-	col *= 1.0 - smoothstep(0.85, 1.0, progress);
-
-	COLOR = vec4(col, 1.0);
+    vec2 uv = UV;
+	COLOR *= effect(TEXTURE_PIXEL_SIZE, uv);
 }

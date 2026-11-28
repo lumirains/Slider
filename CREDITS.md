@@ -6,8 +6,8 @@
 | 文件 | 来源 | 作者 | 许可 | 是否修改 |
 |---|---|---|---|---|
 | `assets/Shader/border.gdshader` | 自写（原版来源不可考，已重写） | Haoyu Cao | MIT（随本仓库） | —— |
-| `assets/Shader/change_scene.gdshader` | 自写（原型为 Balatro 转场 shader 的移植版，已完全重写，未沿用代码） | Haoyu Cao | MIT（随本仓库） | —— |
-| `assets/Shader/in_game_background.gdshader` | 自写（原型为 [Shadertoy mtfBRr](https://www.shadertoy.com/view/mtfBRr) by Leon Denise，许可不明，未沿用代码） | Haoyu Cao | MIT（随本仓库） | —— |
+| `assets/Shader/change_scene.gdshader` | Balatro 源码移植（[playbalatro.com](https://www.playbalatro.com)），原样保留 | LocalThunk（Balatro） | **未获授权**——仓库挂 MIT 期间的已知未清偿项，处理方式挂起 | 仅加三行文件头注释 |
+| `assets/Shader/in_game_background.gdshader` | [Shadertoy mtfBRr](https://www.shadertoy.com/view/mtfBRr) 移植，原样保留 | Leon Denise | **CC BY-NC-SA 3.0**（Shadertoy 默认，作者未另标；与 MIT 冲突，定案挂起） | 仅加三行文件头注释 |
 | `assets/Shader/scan_line.gdshader` | 自写（原版来源不可考，已重写） | Haoyu Cao | MIT（随本仓库） | —— |
 | `assets/Shader/enemy_border.gdshader` | 自写（原版来源不可考，已重写） | Haoyu Cao | MIT（随本仓库） | —— |
 | `assets/Shader/crt_moniter.gdshader` | [godotshaders.com/shader/VHS-and-CRT-monitor-effect](https://godotshaders.com/shader/VHS-and-CRT-monitor-effect) | godotshaders 社区 | CC0 | 未修改 |
