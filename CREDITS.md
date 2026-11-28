@@ -3,6 +3,8 @@
 各素材的来源与许可记录。代码与自写素材以 `LICENSE`（MIT）授权，第三方素材按各自许可授权。
 每个 shader 文件头部也有一行式的来源/许可/修改说明。
 
+**挂起说明：shader 相关条目为挂起状态**——重写的三个（border / scan_line / enemy_border）等用户复看，原版的两个（change_scene：Balatro 移植未获授权；in_game_background：Shadertoy 默认 CC BY-NC-SA）有未清偿授权问题。在此之前任何人（包括 AI）不要改动 `assets/Shader/` 下的任何文件。
+
 | 文件 | 来源 | 作者 | 许可 | 是否修改 |
 |---|---|---|---|---|
 | `assets/Shader/border.gdshader` | 自写（原版来源不可考，已重写） | Haoyu Cao | MIT（随本仓库） | —— |
