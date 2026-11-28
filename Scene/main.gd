@@ -115,6 +115,7 @@ func _on_mode_selected(mode: int, opponent: int, duration_seconds: int) -> void:
 	# 2P 先挂的是人类输入。选了 AI 就把输入源换掉：换源即可，实体不用重建。
 	if opponent == Opponent.AI:
 		_rebind_input_source(player_2_instance)
+		_spawn_ai_debug_overlay()
 
 	time_component.choose_game_mode(mode, duration_seconds)
 	enemy_component.set_up(mode, enemies)
@@ -170,6 +171,26 @@ func _make_input_source(player_id: int) -> InputSource:
 ## 没有摄像机（见文件头），所以视口矩形就是世界边界。
 func _arena_rect() -> Rect2:
 	return Rect2(Vector2.ZERO, get_viewport_rect().size).grow(-AI_ARENA_MARGIN)
+
+
+## AI 调试可视化（F3 切换）：挂在 BackGround 下，与玩家同一坐标系。
+## 一局只建一个；AI 输入源随复活重建，覆盖层自己每帧现查当前那份。
+func _spawn_ai_debug_overlay() -> void:
+	if _has_debug_overlay():
+		return
+
+	var overlay := AiDebugOverlay.new()
+	overlay.players_container = players
+	back_ground.add_child(overlay)
+
+
+## 场上是否已有一个调试覆盖层。用类型判断而不是节点名，
+## 理由同 _has_pause_menu：同名节点被引擎自动改名后按名字找会漏。
+func _has_debug_overlay() -> bool:
+	for child in back_ground.get_children():
+		if child is AiDebugOverlay:
+			return true
+	return false
 
 
 ## 把玩家身上的输入源换成按当前对手新建的一个，旧输入源一并释放。
