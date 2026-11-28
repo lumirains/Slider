@@ -1,68 +1,28 @@
+// 来源：自写（原版来源不可考，按 ROADMAP 0.2 溯源失败后重写，未沿用原实现）
+// 许可：MIT（随本仓库）
+// 修改：——（原创实现）
+//
+// 敌人外圈粒子专用：把每个粒子小方块画成"中心镂空、边缘发光"的小环，
+// 再按角度切成虚线段并随时间旋转。众多粒子绕敌人在轨道上运动，
+// 拼出来的整体效果是一圈旋转的碎环。
 shader_type canvas_item;
 
+// 虚线密度：绕一圈的明暗段数。
+uniform float frequency = 8.0;
+// 虚线旋转速度（弧度/秒量级）。
+uniform float phase_speed = 5.0;
+// 虚线颜色。
 uniform vec4 color : source_color = vec4(1.0);
-uniform float inner_stroke_thickness = 2.0; // Inner stroke thickness, adjust according to sprite size
-uniform float inner_stroke_opacity = 1.0; // Inner stroke opacity, ranges from 0.0 to 1.0
-uniform float inside_opacity = 1.0;
-uniform float frequency = 8.0; // Controls the number of dotted lines
-uniform float phase_speed = 5.0; // Controls the rotation of the border
-
-uniform vec2 rect_size = vec2(0.9, 0.9); // 矩形大小
-uniform vec2 rect_position = vec2(0.5, 0.5); // 矩形位置
 
 void fragment() {
-  // Final outputs
-  vec4 inner_stroke;
-  vec4 circle_outline;
+	vec2 pos = UV - vec2(0.5);
+	float angle = atan(pos.y, pos.x);
 
-  // INNER STROKE
-  float radius = inner_stroke_thickness / float(textureSize(TEXTURE, 0).x);
-  // Initialize alpha to maximum
-  float minAlpha = 1.0;
+	// 角度方向的虚线：sin 过阈值留亮段，phase 随时间转
+	float wave = step(0.5, 0.5 + 0.5 * sin(frequency * angle + TIME * phase_speed));
 
-  // Sample a grid around the pixel based on the defined radius to find the minimum alpha
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      vec2 offset = vec2(float(x), float(y)) * radius;
-      float sampleAlpha = texture(TEXTURE, UV + offset).a;
-      minAlpha = min(minAlpha, sampleAlpha);
-    }
-  }
+	// 径向只保留外缘一圈，中心镂空
+	float rim = smoothstep(0.3, 0.48, length(pos));
 
-  // Get the original alpha value at the fragment
-  float originalAlpha = texture(TEXTURE, UV).a;
-  // Compare and apply the inner stroke color if in the inner stroke region
-  if (originalAlpha > minAlpha) {
-    float innerStrokeAlpha = originalAlpha * (originalAlpha - minAlpha) * inner_stroke_opacity; // Blend the inner stroke alpha based on the difference in alpha and opacity setting
-    inner_stroke = vec4(1.0, 1.0, 1.0, innerStrokeAlpha);
-  } else {
-    float insideAlpha = originalAlpha * inside_opacity; // Blend the inner stroke alpha based on the difference in alpha and opacity setting
-    inner_stroke = vec4(1.0, 1.0, 1.0, insideAlpha);
-  }
-  // INNER STROKE END
-
-  // CIRCLE OUTLINE
-  vec2 pos = UV - vec2(0.5);
-  float outer_radius = inner_stroke_thickness / 2.0;
-  float inner_radius = outer_radius - inner_stroke_thickness;
-  float outer_circle = step(length(pos), outer_radius);
-  float inner_circle = step(length(pos), inner_radius);
-
-  float angle = atan(pos.y, pos.x);
-  if (angle < 0.0) {
-    angle += 2.0 * PI;
-  }
-
-  float wave = 0.5 * sin(frequency * angle + TIME * phase_speed) + 0.5;
-  float ring = outer_circle - inner_circle;
-  ring *= step(0.5, wave);
-
-  circle_outline = vec4(color.rgb, ring * color.a);
-  // CIRCLE OUTLINE END
-
-  // 计算矩形区域
-  vec2 uv_offset = UV - rect_position;
-  float rect_alpha = 1.0 - step(abs(uv_offset.x), rect_size.x/2.0) * step(abs(uv_offset.y), rect_size.y/2.0);
-
-  COLOR = inner_stroke * circle_outline * vec4(1.0, 1.0, 1.0, rect_alpha);
+	COLOR = vec4(color.rgb, color.a * wave * rim);
 }

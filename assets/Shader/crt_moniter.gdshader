@@ -1,3 +1,7 @@
+// 来源：godotshaders.com/shader/VHS-and-CRT-monitor-effect
+// 许可：CC0（原作者声明，见下方原文件头）
+// 修改：未修改（保持原样）
+
 /*
 Shader from Godot Shaders - the free shader library.
 godotshaders.com/shader/VHS-and-CRT-monitor-effect
