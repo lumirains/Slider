@@ -35,6 +35,9 @@ const SCORE_POP_DURATION: float = 0.1
 const SPAWN_X_RATIO_1: float = 0.25
 const SPAWN_X_RATIO_2: float = 0.75
 
+## AI 场地范围相对视口边缘的内收留白，单位 px。别让 AI 的目标点贴着墙。
+const AI_ARENA_MARGIN: float = 48.0
+
 ## 复活等待时间在 main.tscn 的 RespawnTimer1 / RespawnTimer2 上设置（5.2 秒），
 ## 两个计时器的 wait_time 必须一致。
 
@@ -144,7 +147,7 @@ func add_player(player_id: int) -> void:
 
 
 ## 按玩家编号和本局对手造输入源。1P 永远是人类；
-## 2P 只有对手也是人类时才挂第二组键位，否则挂 AI（本阶段是桩，见 ai_input.gd）。
+## 2P 只有对手也是人类时才挂第二组键位，否则挂 AI（感知/决策/行动见 ai_input.gd）。
 ## 创建和开局换源共用这一个入口，"谁该拿到哪种输入源"只在这里回答。
 func _make_input_source(player_id: int) -> InputSource:
 	if player_id == 1 or _opponent == Opponent.HUMAN:
@@ -152,7 +155,21 @@ func _make_input_source(player_id: int) -> InputSource:
 		human_input.player_id = player_id
 		return human_input
 
-	return AiInput.new()
+	# AI 的环境引用在这里按字段名注入：字段名即含义，不存在顺序写反的问题。
+	# 复活重建输入源也走这里，注入的是当下的引用；
+	# 对手节点由 AI 每拍从容器现取，不缓存，1P 复活换节点后自动跟上。
+	var ai_input := AiInput.new()
+	ai_input.players_container = players
+	ai_input.enemies_container = enemies
+	ai_input.arena = _arena_rect()
+	ai_input.is_timed_mode = _is_timed_mode
+	return ai_input
+
+
+## AI 用的场地范围：视口矩形内收一圈留白。世界挂在 BackGround 下、
+## 没有摄像机（见文件头），所以视口矩形就是世界边界。
+func _arena_rect() -> Rect2:
+	return Rect2(Vector2.ZERO, get_viewport_rect().size).grow(-AI_ARENA_MARGIN)
 
 
 ## 把玩家身上的输入源换成按当前对手新建的一个，旧输入源一并释放。

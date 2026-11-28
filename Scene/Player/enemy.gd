@@ -10,6 +10,8 @@
 ##
 ## 约束：根节点是 StaticBody2D 而不是 Node2D，因为它自己不动。
 ## 碰撞层 3（Enemy），玩家头部的 Inspector 用 mask 6 只检测玩家和敌人。
+## class_name 供 AI 感知按类型挑可拾取物（ai_perception.gd），不靠字符串。
+class_name Enemy
 extends StaticBody2D
 
 ## 出生后的不可碰撞时间，单位秒。
@@ -54,6 +56,11 @@ func die() -> void:
 
 	await get_tree().create_timer(FADE_OUT_TIME).timeout
 	queue_free()
+
+
+## 还能不能被撞。AI 感知用它挑可拾取物：消散中的敌人不算数。
+func is_collectible() -> bool:
+	return not _is_dying
 
 
 func _enable_collision() -> void:

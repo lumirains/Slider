@@ -1,0 +1,56 @@
+## AI 感知快照：某一拍感知看到的世界的只读记录（纯数据，无行为）。
+##
+## 负责：
+## - 承载一次感知的全部结果：双方状态、"是否处于对手冲刺路径上"、
+##   视野内最近可拾取物
+##
+## 不负责：
+## - 任何计算与决策：派生量（如双方距离）由消费方现算，不存第二份，
+##   免得和字段打架（TASTE 反模式 3）
+## - 视野过滤：看不见的东西根本不会出现在快照里
+##
+## 约束：
+## - 对消费方只读：每拍由 AiPerception 新建一份，决策与行动不得改写字段
+## - opponent_* 三组字段在"这拍没看见对手"时是最后目击值
+##   （速度归零、朝向保持），消费方必须用 opponent_seen 区分实时与记忆
+class_name AiSnapshot
+extends RefCounted
+
+## 本拍对应的 AI 时间轴（物理帧累计秒，暂停不走，见 ai_input.gd）。
+var time: float = 0.0
+
+# —— 自己：永远已知 ——
+
+var self_position: Vector2 = Vector2.ZERO
+var self_velocity: Vector2 = Vector2.ZERO
+## 自身朝向（单位向量）。头部朝向由速度方向决定，慢速时保持上一拍。
+var self_facing: Vector2 = Vector2.UP
+## 自身极速，单位 px/s。决策用它估算"我多久能到"。
+var self_max_speed: float = 0.0
+var self_is_dead: bool = false
+
+# —— 对手：受视野限制 ——
+
+## 这拍是否真的看见对手。false 时下面是记忆值，不是实时值。
+var opponent_seen: bool = false
+## 对手节点存在且没死。与"看见"无关：死了但没消失的尸体不算活对手。
+var opponent_is_alive: bool = false
+## 看见时是实时位置，没看见时是最后目击位置。
+var opponent_position: Vector2 = Vector2.ZERO
+## 看见时是实时速度，没看见时恒为零（记忆里的人不会动）。
+var opponent_velocity: Vector2 = Vector2.ZERO
+var opponent_facing: Vector2 = Vector2.UP
+## 自己是否处于对手冲刺路径上（对手顶头高速瞄着我，或贴脸朝向我）。
+## 只在看见对手时才可能为 true——这是 AI 会被背后偷袭的原因。
+var in_opponent_dash_path: bool = false
+
+# —— 可拾取物（限时模式刷出的敌人）——
+
+var has_pickup: bool = false
+var pickup_position: Vector2 = Vector2.ZERO
+var pickup_distance: float = 0.0
+
+
+## 双方的实时距离。没看见对手时是"到最后目击位置"的距离。
+func opponent_distance() -> float:
+	return self_position.distance_to(opponent_position)

@@ -1,25 +1,142 @@
-## AI 输入源（桩）：占住 2P 的 InputSource 位置，让单人模式的接线先跑通。
+## AI 输入源：感知 → 决策 → 行动 的组装层，也是"行动"一段的落地处。
 ##
 ## 负责：
-## - 按 InputSource 契约回答"想去哪、想不想冲刺"，本阶段固定回答待机
+## - 持有并接线感知（AiPerception）与决策（AiBrain）
+## - 行动：把决策的"想去哪"翻译成 InputSource 契约的回答
+##   （get_movement_direction / wants_dash，契约见 input_source.gd）
+## - 节流：每 6 个物理帧做一次感知 + 决策，不是每帧（ROADMAP 3.1）
+## - 反应延迟：决策吃的不是最新快照，而是"延迟秒数之前"的那一份——
+##   难度里的 reaction_delay 就是在这里兑现的
 ##
 ## 不负责：
-## - 任何游戏行为：现在只会站着不动、永远不冲刺
-## - 感知、决策、行动、难度——真 AI 在 ROADMAP 第 3 节实现
+## - 位移与冲刺的执行：player.gd 按契约轮询本源并复用现有 dash()，
+##   AI 没有专属冲刺，也从不直接调用 dash()
+## - 快照怎么采集（ai_perception.gd）、状态怎么切（ai_brain.gd）
 ##
 ## 约束：
-## - 只实现 InputSource 契约，不读 Input 单例、不引用任何场景节点
-## - 第 3 节实现真 AI 时，对手、边界、可拾取物等引用由 main.add_player 注入，
-##   不许从树上全局查找（TASTE 反模式 2）
+## - 环境引用（players_container / enemies_container / arena / is_timed_mode）
+##   由 main._make_input_source 按字段名注入，不从树上查找（TASTE 反模式 2）
+## - wants_dash 保持一次性回答契约：决策置一次 true，被轮询消费即清零
+## - 自己是谁来自构造时的父子关系（main 把输入源挂在玩家下面），
+##   对手每拍从玩家容器现取，复活换节点后自动跟上
 class_name AiInput
 extends InputSource
 
+## 感知与决策的节拍：每 6 个物理帧一次（60Hz 下约 0.1 秒）。
+const PERCEPTION_INTERVAL_FRAMES: int = 6
+## 快照缓冲上限。决策每拍只回看"延迟秒数"之前的快照，
+## 20 份（2 秒）远超最大反应延迟，足够了。
+const SNAPSHOT_BUFFER_LIMIT: int = 20
 
-## 桩回答：哪儿都不去。真 AI 在 ROADMAP 第 3 节实现。
+## 全部玩家所在的容器，由 main 注入。对手 = 里面另一个 Player。
+var players_container: Node2D
+## 敌人（限时模式可拾取物）所在的容器，由 main 注入。
+var enemies_container: Node2D
+## 场地范围（世界坐标，已内收留白），由 main 注入。
+var arena: Rect2 = Rect2()
+## 是否限时模式，由 main 注入；只有它才有 COLLECT。
+var is_timed_mode: bool = false
+
+## 难度参数组，默认中等（见 AiDifficulty）。要换难度换这个实例。
+@export var difficulty: AiDifficulty = AiDifficulty.new()
+
+var _perception := AiPerception.new()
+var _brain := AiBrain.new()
+## 快照缓冲，按 time 从旧到新排列。反应延迟靠回放实现。
+var _snapshots: Array[AiSnapshot] = []
+## AI 自己的时间轴：只累加物理帧 delta，暂停时不走，
+## 所以反应延迟不会被暂停菜单"烧掉"。
+var _ai_time: float = 0.0
+var _frames_until_refresh: int = 0
+var _last_brain_update_time: float = 0.0
+
+
+func _ready() -> void:
+	# 输入源由 main 挂在玩家下面，父子关系本身就是"我是谁"。
+	var owner_player := get_parent() as Player
+	assert(owner_player != null, "AiInput 必须挂在 Player 下面（见 main._make_input_source）")
+	assert(players_container != null and enemies_container != null,
+			"AiInput 缺环境引用：由 main._make_input_source 按字段名注入")
+
+	_perception.set_up(owner_player, players_container, enemies_container)
+	_brain.arena = arena
+	_brain.is_timed_mode = is_timed_mode
+	# _brain.difficulty 保持默认（中等）；要换难度在注入时改 AiInput.difficulty。
+	if difficulty != null:
+		_brain.difficulty = difficulty
+
+
+func _physics_process(delta: float) -> void:
+	_ai_time += delta
+
+	_frames_until_refresh -= 1
+	if _frames_until_refresh > 0:
+		return
+	_frames_until_refresh = PERCEPTION_INTERVAL_FRAMES
+
+	if not _is_environment_ready():
+		return
+
+	_snapshots.append(_perception.build_snapshot(_ai_time))
+	_trim_snapshots()
+
+	_brain.update(_snapshot_after_reaction_delay(), _ai_time - _last_brain_update_time)
+	_last_brain_update_time = _ai_time
+
+
+## InputSource 契约：回答"想去哪"。方向由决策在上一个感知拍算好，这里直读。
 func get_movement_direction() -> Vector2:
-	return Vector2.ZERO
+	return _brain.get_desired_direction()
 
 
-## 桩回答：永远不冲刺。真 AI 在 ROADMAP 第 3 节实现。
+## InputSource 契约：回答"这一帧想不想冲刺"。一次性回答，取走即清零。
 func wants_dash() -> bool:
-	return false
+	return _brain.take_dash_request()
+
+
+## 环境引用齐了才开始感知。玩家被死亡流程释放时输入源会跟着散，
+## 中间那几帧静默待机即可。
+func _is_environment_ready() -> bool:
+	if players_container == null or enemies_container == null:
+		return false
+	return is_instance_valid(players_container) and is_instance_valid(enemies_container)
+
+
+## 反应延迟的实现：拿"现在减去延迟"那一刻或之前最近的快照给决策吃。
+## 快照每 0.1 秒一份，延迟小于节拍时拿到的就是上一份——足够近似。
+func _snapshot_after_reaction_delay() -> AiSnapshot:
+	var deadline := _ai_time - difficulty.reaction_delay
+
+	for index in range(_snapshots.size() - 1, -1, -1):
+		if _snapshots[index].time <= deadline:
+			return _snapshots[index]
+
+	# 缓冲里还没有足够旧的快照（刚开局），用最老的一份。
+	return _snapshots[0]
+
+
+func _trim_snapshots() -> void:
+	while _snapshots.size() > SNAPSHOT_BUFFER_LIMIT:
+		_snapshots.remove_at(0)
+
+
+# —— 以下只读接口给调试可视化（F3）用，游戏逻辑不要依赖 ——
+
+## 决策当前所处的状态名。
+func debug_state_name() -> String:
+	return _brain.get_state_name()
+
+
+## 当前导航目标点。
+func debug_target_point() -> Vector2:
+	return _brain.get_target_point()
+
+
+## 预测接触点（对手预计所在位置）。
+func debug_contact_point() -> Vector2:
+	return _brain.get_contact_point()
+
+
+## 最新一份感知快照（可能比决策正在吃的"延迟快照"新一拍）。
+func debug_latest_snapshot() -> AiSnapshot:
+	return _snapshots.back() if not _snapshots.is_empty() else null

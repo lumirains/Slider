@@ -152,6 +152,12 @@ func show_hit() -> void:
 	hit.restart()
 
 
+## 是否已进入死亡流程。AI 感知用它区分"对手死了"和"对手在视野外"：
+## 尸体在复活前的那零点几秒还挂在树上，但已经不该被当作目标。
+func is_dead() -> bool:
+	return _is_dead
+
+
 ## 进入死亡流程。幂等：重复调用只触发一次 player_die。
 func die() -> void:
 	if _is_dead:
