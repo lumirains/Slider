@@ -22,7 +22,8 @@
 ##    所以成对调 physics_ticks_per_second 与 time_scale 保住 delta = 1/60
 ##    （与真实对局一致），借步数放大拿到 tps/60 倍墙钟加速。
 ## 3. 游戏内计时全落在物理相位：冲刺两段计时器与死亡慢放 tween 改在
-##    player.gd，复活计时器在 main.tscn（process_callback=1）。死亡慢放
+##    player.gd，复活计时器在 main.tscn（process_callback=0；注意这版
+##    引擎的枚举是 PHYSICS=0、IDLE=1，已用探针实测核实）。死亡慢放
 ##    会在物理步里写全局 time_scale，本 runner 每帧 _process 开头把它拨回
 ##    常值——引擎每帧开头才读一次 time_scale，帧内写、帧尾被拨回，
 ##    永远影响不到下一步的 delta（实测探针验证过 delta 恒为 1/60）。
