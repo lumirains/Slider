@@ -9,8 +9,8 @@
 ##
 ## 约束：
 ## - 只实现 InputSource 契约，不读 Input 单例、不引用任何场景节点
-## - 第 3 节实现真 AI 时，对手、边界、可拾取物等引用由 main.add_player 注入
-##   （ROADMAP 第 2 节），不许从树上全局查找（TASTE 反模式 2）
+## - 第 3 节实现真 AI 时，对手、边界、可拾取物等引用由 main.add_player 注入，
+##   不许从树上全局查找（TASTE 反模式 2）
 class_name AiInput
 extends InputSource
 

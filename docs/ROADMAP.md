@@ -24,27 +24,6 @@ LICENSE / CREDITS 已挂，Goodnightmare 已删。转场与背景两个 shader �
 
 ---
 
-## 1. 输入抽象（单人模式的地基）
-
-- [ ] 新增 `InputSource` 约定：`get_movement_direction() -> Vector2`、`wants_dash() -> bool`
-- [ ] `human_input.gd`：包住 `Input.get_axis` / `is_action_just_pressed`，按 `player_id` 取动作名
-- [ ] `player.gd` 删除内部输入读取，改为持有 `input_source`
-- [ ] dash 判定从 `_input` 移到 `_physics_process` 轮询（顺带修掉"一帧多事件重复触发"）
-
-**验收**：双人模式行为与改动前完全一致（可逐条对照手感：加速、转向、冲刺三段）。
-
----
-
-## 2. 单人模式
-
-- [ ] `Opponent { HUMAN, AI }` 与 `GameMode { PURE, TIMED }` 保持**两个独立维度**
-      （不要合并成 `PURE_AI / TIMED_AI` 这种枚举爆炸）
-- [ ] `mode_choose` 增加「对手」选择，2×2 共四种组合
-- [ ] `main.gd` 按 `Opponent` 决定给 2P 挂哪个 `InputSource`
-- [ ] AI 所需引用（对手、边界、可拾取物）由 `add_player` 注入，不用全局查找
-
----
-
 ## 3. AI（规则版）
 
 结构按「感知 → 决策 → 行动」三段，不要写成一个大函数。
@@ -149,11 +128,10 @@ LICENSE / CREDITS 已挂，Goodnightmare 已删。转场与背景两个 shader �
 
 ```
 0 素材清偿 ──┐
-             ├─→ 1 输入抽象 ─→ 2 单人模式 ─→ 3 规则 AI ─→ 4 可复现
-LICENSE/CREDITS┘                                      └─→ 5 RL（可选）
+             ├─→ 3 规则 AI ─→ 4 可复现
+LICENSE/CREDITS┘             └─→ 5 RL（可选）
 ```
 
 - 第 0 节独立，做完就能挂 MIT
-- 第 1 节做完先提交一次（纯重构，双人玩法不变，可回归验证）
 - 第 3 节做完就已经能玩
 - 第 4、5 节是"从游戏变成教材"的部分
