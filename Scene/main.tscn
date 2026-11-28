@@ -80,11 +80,13 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 wait_time = 5.2
 one_shot = true
+process_callback = 0
 
 [node name="RespawnTimer2" type="Timer" parent="Respawn"]
 unique_name_in_owner = true
 wait_time = 5.2
 one_shot = true
+process_callback = 0
 
 [node name="RespawnTimeInformation" type="Label" parent="Respawn"]
 unique_name_in_owner = true

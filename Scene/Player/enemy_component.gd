@@ -11,6 +11,8 @@
 ## 约束：
 ## - 只在限时模式生成。纯净模式一局只有对抗，没有敌人，也没有分数。
 ## - 敌人容器由 Main 传入，不从树上按组查找（TASTE 反模式 2）。
+## - 随机源由 Main 注入（main 持有 match_rng 并播种，同 seed 同结果，
+##   ROADMAP 第 4 节）；不经 Main 的用法保持默认（new() 自带随机种子）。
 extends Node
 
 ## 敌人场景，由 enemy_component.tscn 指定。
@@ -20,6 +22,10 @@ extends Node
 ## 旧版靠 "enemies" 组 get_tree().get_first_node_in_group 全局查找，
 ## 是 TASTE 反模式 2 在本仓库的最后两处，已消灭。
 var _enemies_container: Node2D
+
+## 本局共用随机源，由 Main 在 set_up 前注入（同 seed 同结果，ROADMAP 第 4 节）。
+## 不经 Main 的用法保持默认——new() 自带随机种子，每次运行都不同。
+var rng := RandomNumberGenerator.new()
 
 ## 生成点与场地边缘的留白，单位 px。
 ## 横向 32 是为了不贴着墙出生；纵向 96 是为了避开顶部计时和底部比分。
@@ -73,11 +79,11 @@ func _get_enemies() -> Array[Node]:
 func _random_spawn_position() -> Vector2:
 	var view := get_viewport().get_visible_rect().size
 	return Vector2(
-		randf_range(SPAWN_MARGIN.x, view.x - SPAWN_MARGIN.x),
-		randf_range(SPAWN_MARGIN.y, view.y - SPAWN_MARGIN.y),
+		rng.randf_range(SPAWN_MARGIN.x, view.x - SPAWN_MARGIN.x),
+		rng.randf_range(SPAWN_MARGIN.y, view.y - SPAWN_MARGIN.y),
 	)
 
 
 ## 下一次生成的间隔。加随机是为了不让节奏变得可预测。
 func _next_interval() -> float:
-	return randf() + SPAWN_INTERVAL_BASE
+	return rng.randf() + SPAWN_INTERVAL_BASE

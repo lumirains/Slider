@@ -8,6 +8,7 @@
 ## - 目标点 = 对手位置 + 对手速度 × 提前量，再叠加瞄准误差（3.4 核心难点：
 ##   头部朝向由速度方向决定，"瞄准"就是"往哪移动"，所以接触瞬间的移动方向
 ##   必须指向对手身体——全部状态的目标点都围绕这个接触点展开）
+## - 发出 state_changed 信号（带 AI 时间轴时间戳），供决策日志回放决策链
 ##
 ## 不负责：
 ## - 位移与冲刺的执行：方向交给 velocity_component，冲刺由 player.gd 的
@@ -21,6 +22,11 @@
 ## - COLLECT 只在限时模式存在（is_timed_mode 注入）
 class_name AiBrain
 extends RefCounted
+
+## 状态切换时发出。from/to 是 State 枚举值，at_time 是 AI 时间轴
+## （物理帧累计秒，与 AiInput._ai_time 同源）。决策日志靠它记行；
+## 没有日志的消费方可以不连。
+signal state_changed(from_state: int, to_state: int, at_time: float)
 
 enum State {
 	## 直追预测接触点。没见过对手时朝场地中心找。
@@ -81,7 +87,9 @@ const STATE_NAMES := {
 
 ## 难度参数组，由 AiInput 注入；不给就是中等难度（字段默认值）。
 var difficulty: AiDifficulty = AiDifficulty.new()
-## 随机源：绕圈起手方向与瞄准误差从这里出。换 seed 即可复现（ROADMAP 第 4 节）。
+## 随机源：绕圈起手方向与瞄准误差从这里出。由 main 注入本局共用实例并播种
+## （同 seed 同结果，ROADMAP 第 4 节）；不经 main 的用法（如 tests/ai_smoke.gd）
+## 不注入，用自建的这个——new() 自带随机种子，每次运行都不同。
 var rng := RandomNumberGenerator.new()
 ## 场地范围（世界坐标，已内收留白），由 AiInput 注入。目标点先夹回场内再算方向。
 var arena: Rect2 = Rect2()
@@ -90,6 +98,9 @@ var is_timed_mode: bool = false
 
 var _state: State = State.APPROACH
 var _state_time: float = 0.0
+## 决策时间轴：update 收到的 dt 累计，等于 AiInput 的 _ai_time。
+## state_changed 信号的时间戳取它，同一局的两个 AI 可对齐。
+var _elapsed_time: float = 0.0
 var _dash_pending: bool = false
 ## 绕圈侧（±1），STRAFE / RECOVER / EVADE 共用：进了哪边就沿哪边走，
 ## 换状态不换边，避免"刚往左又立刻往右"。EVADE 撞墙时才会翻边。
@@ -111,6 +122,7 @@ func update(snap: AiSnapshot, dt: float) -> void:
 	if snap.opponent_seen:
 		_ever_seen = true
 
+	_elapsed_time += dt
 	_state_time += dt
 	_roll_aim_error()
 	_compute_contact_point(snap)
@@ -166,12 +178,15 @@ func _transition_to(next: State) -> void:
 	if next == _state:
 		return
 
+	var previous := _state
 	_state = next
 	_state_time = 0.0
 
 	if next == State.STRAFE:
 		# 绕圈侧随机起手：两次绕圈之间不总往同一边，人也摸不准。
 		_orbit_side = 1.0 if rng.randf() < 0.5 else -1.0
+
+	state_changed.emit(previous, next, _elapsed_time)
 
 
 ## 状态评估，顺序即优先级：威胁反射 > 停留时间守门 > 各状态自己的出路。

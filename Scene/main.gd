@@ -2,6 +2,9 @@
 ##
 ## 负责：
 ## - 实例化两个玩家，按 Opponent 给 2P 注入人类或 AI 的输入源，接住他们的 player_die 和 hit_landed
+## - 开局播种本局随机源（match_rng）并注入 AI 输入源与敌人组件；
+##   同 seed 同结果（ROADMAP 第 4 节），自动对战 runner（tests/ai_bench.gd）靠它复现整轮
+## - 开局建 AI 决策日志（AiDecisionLog），双方 AI 的状态切换写同一份文件
 ## - 收到命中后决定加几分（分数只在这里算，别的地方不碰）
 ## - 每个玩家死了就单独计时，到点重生
 ## - 结算演出、暂停菜单、退出对局
@@ -11,6 +14,7 @@
 ## - 撞上了什么（inspector.gd）
 ## - 敌人怎么生成（enemy_component.gd）
 ## - 时间怎么走（time_component.gd）
+## - 决策日志怎么写（ai_decision_log.gd）
 ##
 ## 约束：
 ## - 跨实体的状态（比分、游戏阶段）只存在这里，玩家自己不持有
@@ -39,7 +43,9 @@ const SPAWN_X_RATIO_2: float = 0.75
 const AI_ARENA_MARGIN: float = 48.0
 
 ## 复活等待时间在 main.tscn 的 RespawnTimer1 / RespawnTimer2 上设置（5.2 秒），
-## 两个计时器的 wait_time 必须一致。
+## 两个计时器的 wait_time 必须一致；计时走物理相位（main.tscn 里的
+## process_callback = 0；注意这版引擎的枚举是 PHYSICS=0、IDLE=1，
+## 已实测核实），与死亡慢放同一个时钟，这是可复现的一部分。
 
 @export var player_scene: PackedScene
 @export var pause_menu_scene: PackedScene
@@ -73,6 +79,17 @@ var _is_timed_mode: bool = false
 ## 本局对手（人类 / AI），由 ModeChoose 在按下开始时选定。
 ## 对局场景载入时对手还没选，所以默认人类——和改动前的双人局完全一致。
 var _opponent: int = Opponent.HUMAN
+
+## 本局共用随机源：AI 的瞄准误差/绕圈起手与敌人的刷出节奏都从这里取数。
+## 开局按 match_seed 播种后，注入给每个 AI 输入源与敌人组件（见 _on_mode_selected）。
+var match_rng := RandomNumberGenerator.new()
+## 本局随机种子。负数 = 开局时随机化（正常对局）；>= 0 = 固定种子（复现用），
+## 由自动对战 runner 在开局前设置。播种后的实际值会写进决策日志文件头。
+var match_seed: int = -1
+
+## 本局的 AI 决策日志，开局创建，双方 AI 输入源共用一份文件；
+## 随本节点释放，FileAccess 释放时关闭落盘。
+var decision_log: AiDecisionLog = null
 
 var player_1_score_num: int = 0
 var player_2_score_num: int = 0
@@ -111,6 +128,17 @@ func _on_mode_selected(mode: int, opponent: int, duration_seconds: int) -> void:
 	_is_timed_mode = mode == GameMode.TIMED
 	_opponent = opponent
 
+	# 先播种再建输入源：AI 与敌人共用这一个随机源，同 seed 必同结果。
+	# seed >= 0 是 runner 给的固定种子；负数随机化，实际种子照样记进日志头，
+	# 想复盘哪局就拿哪局的 seed。
+	if match_seed >= 0:
+		match_rng.seed = match_seed
+	else:
+		match_rng.randomize()
+
+	decision_log = AiDecisionLog.new(match_rng.seed,
+			"timed" if _is_timed_mode else "pure")
+
 	# 玩家在 _ready 时就创建了（面板背后能看到他们在原地待机），那时对手还没选，
 	# 2P 先挂的是人类输入。选了 AI 就把输入源换掉：换源即可，实体不用重建。
 	if opponent == Opponent.AI:
@@ -118,6 +146,7 @@ func _on_mode_selected(mode: int, opponent: int, duration_seconds: int) -> void:
 		_spawn_ai_debug_overlay()
 
 	time_component.choose_game_mode(mode, duration_seconds)
+	enemy_component.rng = match_rng
 	enemy_component.set_up(mode, enemies)
 
 	# 对局中用键盘/手柄，鼠标藏起来，避免光标停在画面中间。
@@ -164,6 +193,8 @@ func _make_input_source(player_id: int) -> InputSource:
 	ai_input.enemies_container = enemies
 	ai_input.arena = _arena_rect()
 	ai_input.is_timed_mode = _is_timed_mode
+	ai_input.rng = match_rng
+	ai_input.decision_log = decision_log
 	return ai_input
 
 
@@ -312,7 +343,10 @@ func _on_player_die(player_id: int, player_position: Vector2) -> void:
 
 	await timer.timeout
 
-	var tween_hide := create_tween()
+	# 倒计时数字的退场动画放物理相位（同 player.die 的慢放 tween）：它被
+	# await 挡在 add_player 前面，收尾落在哪个物理步必须恒定，否则复活的
+	# 时机随墙钟抖 ±1 步，无头对局从复活起就不可复现（ROADMAP 第 4 节）。
+	var tween_hide := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween_hide.tween_property(respawn_time_information, "scale", Vector2(1.2, 1.2), 0.1)
 	tween_hide.tween_property(respawn_time_information, "scale", Vector2.ONE, 0.2)
 

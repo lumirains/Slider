@@ -7,6 +7,9 @@ export/
 *.pck
 *.zip
 
+# 对局决策日志（AI 状态切换回放用，运行时生成，不进提交）
+logs/
+
 # 系统文件
 .DS_Store
 Thumbs.db

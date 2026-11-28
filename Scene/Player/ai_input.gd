@@ -7,15 +7,19 @@
 ## - 节流：每 6 个物理帧做一次感知 + 决策，不是每帧（ROADMAP 3.1）
 ## - 反应延迟：决策吃的不是最新快照，而是"延迟秒数之前"的那一份——
 ##   难度里的 reaction_delay 就是在这里兑现的
+## - 转交决策日志：AiBrain 的 state_changed 信号接到 main 注入的
+##   AiDecisionLog 上（时间戳、状态名在这里换算）
 ##
 ## 不负责：
 ## - 位移与冲刺的执行：player.gd 按契约轮询本源并复用现有 dash()，
 ##   AI 没有专属冲刺，也从不直接调用 dash()
-## - 快照怎么采集（ai_perception.gd）、状态怎么切（ai_brain.gd）
+## - 快照怎么采集（ai_perception.gd）、状态怎么切（ai_brain.gd）、
+##   日志怎么落盘（ai_decision_log.gd）
 ##
 ## 约束：
-## - 环境引用（players_container / enemies_container / arena / is_timed_mode）
-##   由 main._make_input_source 按字段名注入，不从树上查找（TASTE 反模式 2）
+## - 环境引用（players_container / enemies_container / arena / is_timed_mode /
+##   rng / decision_log）由 main._make_input_source 按字段名注入，
+##   不从树上查找（TASTE 反模式 2）
 ## - wants_dash 保持一次性回答契约：决策置一次 true，被轮询消费即清零
 ## - 自己是谁来自构造时的父子关系（main 把输入源挂在玩家下面），
 ##   对手每拍从玩家容器现取，复活换节点后自动跟上
@@ -36,6 +40,12 @@ var enemies_container: Node2D
 var arena: Rect2 = Rect2()
 ## 是否限时模式，由 main 注入；只有它才有 COLLECT。
 var is_timed_mode: bool = false
+## 本局共用随机源，由 main 注入并播种（同 seed 同结果，ROADMAP 第 4 节）。
+## 不经 main 的用法（tests/ai_smoke.gd）不注入：决策用 AiBrain 自建的
+## 随机种子，行为与以前一致。
+var rng: RandomNumberGenerator = null
+## 决策日志，由 main 注入（一局一份文件，双方 AI 共用）。null = 不记。
+var decision_log: AiDecisionLog = null
 
 ## 难度参数组，默认中等（见 AiDifficulty）。要换难度换这个实例。
 @export var difficulty: AiDifficulty = AiDifficulty.new()
@@ -49,6 +59,8 @@ var _snapshots: Array[AiSnapshot] = []
 var _ai_time: float = 0.0
 var _frames_until_refresh: int = 0
 var _last_brain_update_time: float = 0.0
+## 挂着本输入源的玩家（构造时的父子关系），日志行的 P 编号取它的 player_id。
+var _owner_player: Player
 
 
 func _ready() -> void:
@@ -57,13 +69,17 @@ func _ready() -> void:
 	assert(owner_player != null, "AiInput 必须挂在 Player 下面（见 main._make_input_source）")
 	assert(players_container != null and enemies_container != null,
 			"AiInput 缺环境引用：由 main._make_input_source 按字段名注入")
+	_owner_player = owner_player
 
 	_perception.set_up(owner_player, players_container, enemies_container)
 	_brain.arena = arena
 	_brain.is_timed_mode = is_timed_mode
+	if rng != null:
+		_brain.rng = rng
 	# _brain.difficulty 保持默认（中等）；要换难度在注入时改 AiInput.difficulty。
 	if difficulty != null:
 		_brain.difficulty = difficulty
+	_brain.state_changed.connect(_on_brain_state_changed)
 
 
 func _physics_process(delta: float) -> void:
@@ -92,6 +108,16 @@ func get_movement_direction() -> Vector2:
 ## InputSource 契约：回答"这一帧想不想冲刺"。一次性回答，取走即清零。
 func wants_dash() -> bool:
 	return _brain.take_dash_request()
+
+
+## 决策日志：状态切换原样转交，枚举值在这里换成可读的状态名。
+## 时间戳用决策自带的 AI 时间轴（_elapsed_time），与本源的 _ai_time 同源。
+func _on_brain_state_changed(from_state: int, to_state: int, at_time: float) -> void:
+	if decision_log == null:
+		return
+
+	decision_log.append(_owner_player.player_id,
+			AiBrain.STATE_NAMES[from_state], AiBrain.STATE_NAMES[to_state], at_time)
 
 
 ## 环境引用齐了才开始感知。玩家被死亡流程释放时输入源会跟着散，

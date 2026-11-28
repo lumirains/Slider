@@ -133,14 +133,18 @@ func dash(direction: Vector2) -> void:
 	velocity_component.velocity = direction * velocity_component.max_speed * DASH_BOOST_SCALE
 	velocity_component.move(self)
 
-	await get_tree().create_timer(DASH_BOOST_DURATION).timeout
+	# 两段计时放物理相位（create_timer 第三参）：SceneTreeTimer 默认按渲染帧的
+	# 墙钟 delta 计时，收尾落在哪个物理帧之间会随帧率漂移，同 seed 的整局
+	# 状态序列因此不可复现（ROADMAP 第 4 节）。物理相位按物理 delta 计时，
+	# 第几步收尾是恒定的。process_always 保持 true，与默认行为一致。
+	await get_tree().create_timer(DASH_BOOST_DURATION, true, true).timeout
 	# 冲刺途中可能已经被撞死了，那时节点已被释放，不能再碰任何成员。
 	if not is_instance_valid(self):
 		return
 
 	velocity_component.velocity = velocity.normalized() * velocity_component.max_speed * DASH_RECOVER_SCALE
 
-	await get_tree().create_timer(DASH_RECOVER_DURATION).timeout
+	await get_tree().create_timer(DASH_RECOVER_DURATION, true, true).timeout
 	if not is_instance_valid(self):
 		return
 
@@ -177,12 +181,14 @@ func die() -> void:
 	player_die.emit(player_id, global_position)
 
 	# 死亡时短暂慢放，让击杀有分量。两段 tween 一共 0.4 秒。
-	var tween_in := create_tween()
+	# 放物理相位（原因同 dash 的计时器）：它们写的是全局 time_scale，
+	# 何时收尾必须落在恒定的物理步上，否则同一 seed 的对局不可复现。
+	var tween_in := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween_in.tween_property(Engine, "time_scale", 0.2, 0.2)\
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	await tween_in.finished
 
-	var tween_out := create_tween()
+	var tween_out := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween_out.tween_property(Engine, "time_scale", 1.0, 0.2)\
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 	await tween_out.finished
