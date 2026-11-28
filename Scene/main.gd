@@ -1,7 +1,7 @@
 ## 对局编排层：创建玩家、驱动计时、持有比分、管理死亡与复活。
 ##
 ## 负责：
-## - 实例化两个玩家，注入各自的输入源，接住他们的 player_die 和 hit_landed
+## - 实例化两个玩家，按 Opponent 给 2P 注入人类或 AI 的输入源，接住他们的 player_die 和 hit_landed
 ## - 收到命中后决定加几分（分数只在这里算，别的地方不碰）
 ## - 每个玩家死了就单独计时，到点重生
 ## - 结算演出、暂停菜单、退出对局
@@ -45,6 +45,7 @@ const SPAWN_X_RATIO_2: float = 0.75
 @onready var time_component = %TimeComponent
 @onready var enemy_component = %EnemyComponent
 @onready var players: Node2D = %Players
+@onready var enemies: Node2D = %Enemies
 @onready var respawn_timer_1: Timer = %RespawnTimer1
 @onready var respawn_timer_2: Timer = %RespawnTimer2
 @onready var respawn_time_information: Label = %RespawnTimeInformation
@@ -65,6 +66,10 @@ var _is_game_over: bool = false
 
 ## 是否在限时模式。只有限时模式才需要每帧刷新倒计时文本。
 var _is_timed_mode: bool = false
+
+## 本局对手（人类 / AI），由 ModeChoose 在按下开始时选定。
+## 对局场景载入时对手还没选，所以默认人类——和改动前的双人局完全一致。
+var _opponent: int = Opponent.HUMAN
 
 var player_1_score_num: int = 0
 var player_2_score_num: int = 0
@@ -99,11 +104,17 @@ func _process(_delta: float) -> void:
 
 
 ## 由 ModeChoose 在按下开始时调用。
-func _on_mode_selected(mode: int, duration_seconds: int) -> void:
+func _on_mode_selected(mode: int, opponent: int, duration_seconds: int) -> void:
 	_is_timed_mode = mode == GameMode.TIMED
+	_opponent = opponent
+
+	# 玩家在 _ready 时就创建了（面板背后能看到他们在原地待机），那时对手还没选，
+	# 2P 先挂的是人类输入。选了 AI 就把输入源换掉：换源即可，实体不用重建。
+	if opponent == Opponent.AI:
+		_rebind_input_source(player_2_instance)
 
 	time_component.choose_game_mode(mode, duration_seconds)
-	enemy_component.set_up(mode)
+	enemy_component.set_up(mode, enemies)
 
 	# 对局中用键盘/手柄，鼠标藏起来，避免光标停在画面中间。
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
@@ -116,11 +127,10 @@ func add_player(player_id: int) -> void:
 	instance.global_position = _spawn_position(player_id)
 
 	# 输入源由编排层决定：实体只认 InputSource 契约，不自己找输入。
-	# 以后接 AI 时给 2P 换一个别的 InputSource 就行（见 ROADMAP 第 2 节）。
-	var human_input := HumanInput.new()
-	human_input.player_id = player_id
-	instance.input_source = human_input
-	instance.add_child(human_input)
+	# 1P 永远是人类；2P 按本局对手挂第二组键位或 AI（见 _make_input_source）。
+	var input_source_instance := _make_input_source(player_id)
+	instance.input_source = input_source_instance
+	instance.add_child(input_source_instance)
 
 	instance.player_die.connect(_on_player_die)
 	instance.hit_landed.connect(_on_player_hit)
@@ -131,6 +141,32 @@ func add_player(player_id: int) -> void:
 		player_1_instance = instance
 	else:
 		player_2_instance = instance
+
+
+## 按玩家编号和本局对手造输入源。1P 永远是人类；
+## 2P 只有对手也是人类时才挂第二组键位，否则挂 AI（本阶段是桩，见 ai_input.gd）。
+## 创建和开局换源共用这一个入口，"谁该拿到哪种输入源"只在这里回答。
+func _make_input_source(player_id: int) -> InputSource:
+	if player_id == 1 or _opponent == Opponent.HUMAN:
+		var human_input := HumanInput.new()
+		human_input.player_id = player_id
+		return human_input
+
+	return AiInput.new()
+
+
+## 把玩家身上的输入源换成按当前对手新建的一个，旧输入源一并释放。
+## 只在开局时用：玩家创建得比对手选定早。复活路径走 add_player，
+## 那时 _opponent 已经定下，天然会按新对手配置建源。
+func _rebind_input_source(player: Player) -> void:
+	var old_input_source: InputSource = player.input_source
+
+	var input_source_instance := _make_input_source(player.player_id)
+	player.input_source = input_source_instance
+	player.add_child(input_source_instance)
+
+	if old_input_source != null:
+		old_input_source.queue_free()
 
 
 func _input(event: InputEvent) -> void:
