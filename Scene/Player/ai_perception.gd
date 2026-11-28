@@ -69,6 +69,8 @@ func build_snapshot(now: float) -> AiSnapshot:
 	var opponent := _find_opponent()
 	if opponent != null:
 		_observe_opponent(opponent, snap)
+	else:
+		_observe_absent_opponent(snap)
 
 	var pickup := _nearest_pickup()
 	if pickup != null:
@@ -102,6 +104,17 @@ func _observe_opponent(opponent: Player, snap: AiSnapshot) -> void:
 
 	snap.in_opponent_dash_path = seen \
 			and _is_on_opponent_dash_path(snap.self_position, position, velocity, _last_opponent_facing)
+
+
+## 对手节点不在场（死亡 queue_free 后到复活的窗口）：与"活着但没看见"
+## 同语义——快照续写最后目击位置、速度归零。少这一步，快照会停在
+## 默认零值 (0,0)，决策就把目标点算到场地左上角（契约见 ai_snapshot.gd）。
+func _observe_absent_opponent(snap: AiSnapshot) -> void:
+	snap.opponent_is_alive = false
+	snap.opponent_seen = false
+	snap.opponent_position = _last_opponent_position
+	snap.opponent_velocity = Vector2.ZERO
+	snap.opponent_facing = _last_opponent_facing
 
 
 ## 自己的朝向跟随速度方向，慢速时保持原朝向（与 player.gd 同一规则）。

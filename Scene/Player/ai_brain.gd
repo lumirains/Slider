@@ -202,7 +202,9 @@ func _evaluate_transitions(snap: AiSnapshot) -> void:
 
 ## APPROACH / STRAFE 的出路：捡分、冲刺、绕圈，或继续直追。
 func _reconsider_hunt(snap: AiSnapshot) -> void:
-	# 对手不在场（死了或还没出生）：回 APPROACH，_act 会把它引向场地中心。
+	# 对手不在场：回 APPROACH 找人。从没见过就去场地中心（见 _state_target_point）；
+	# 见过则压向最后目击位置——快照契约保证缺席时 opponent_* 续写记忆值，
+	# 不会退回零值（ai_snapshot.gd / ai_perception.gd）。
 	if not snap.opponent_is_alive:
 		_transition_to(State.APPROACH)
 		return
