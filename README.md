@@ -38,7 +38,7 @@ The only goal is to **destroy the opponent in a head-to-head battle**.
 - Small-scale **two-player game** (also playable in **single-player mode**)
 - **Best experienced with a game controller**
 - Will be **open-sourced on GitHub**
-- Released under a **non-commercial open-source license**
+- Released under the **MIT License**（见 `LICENSE`，第三方素材许可见 `CREDITS.md`）
 
 ---
 
