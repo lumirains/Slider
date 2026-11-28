@@ -1,7 +1,7 @@
 ## 对局编排层：创建玩家、驱动计时、持有比分、管理死亡与复活。
 ##
 ## 负责：
-## - 实例化两个玩家，接住他们的 player_die 和 hit_landed
+## - 实例化两个玩家，注入各自的输入源，接住他们的 player_die 和 hit_landed
 ## - 收到命中后决定加几分（分数只在这里算，别的地方不碰）
 ## - 每个玩家死了就单独计时，到点重生
 ## - 结算演出、暂停菜单、退出对局
@@ -76,8 +76,8 @@ var _score_pop_id: Array[int] = [0, 0]
 
 
 func _ready() -> void:
-	add_player(true)
-	add_player(false)
+	add_player(1)
+	add_player(2)
 
 	respawn_time_information.visible = false
 
@@ -110,17 +110,24 @@ func _on_mode_selected(mode: int, duration_seconds: int) -> void:
 
 
 ## 创建一个玩家并接上它的信号。复活时也走这里，所以两条路径的初始化一致。
-func add_player(player_id: bool) -> void:
+func add_player(player_id: int) -> void:
 	var instance: Player = player_scene.instantiate()
 	instance.player_id = player_id
 	instance.global_position = _spawn_position(player_id)
+
+	# 输入源由编排层决定：实体只认 InputSource 契约，不自己找输入。
+	# 以后接 AI 时给 2P 换一个别的 InputSource 就行（见 ROADMAP 第 2 节）。
+	var human_input := HumanInput.new()
+	human_input.player_id = player_id
+	instance.input_source = human_input
+	instance.add_child(human_input)
 
 	instance.player_die.connect(_on_player_die)
 	instance.hit_landed.connect(_on_player_hit)
 
 	players.add_child(instance)
 
-	if player_id:
+	if player_id == 1:
 		player_1_instance = instance
 	else:
 		player_2_instance = instance
@@ -152,7 +159,7 @@ func exit() -> void:
 
 
 ## 玩家撞到东西：决定加几分，然后交给 _add_score 显示。
-func _on_player_hit(player_id: bool, victim: Node2D) -> void:
+func _on_player_hit(player_id: int, victim: Node2D) -> void:
 	# 敌人是 StaticBody2D（自己不动），玩家是 CharacterBody2D（会动）。
 	# 这里用类型区分记分规则，改动记分方式只需要动上面两个常量。
 	var points := SCORE_HIT_ENEMY if victim is StaticBody2D else SCORE_HIT_PLAYER
@@ -163,11 +170,11 @@ func _on_player_hit(player_id: bool, victim: Node2D) -> void:
 ## 抖动分两步：先换成带 [wave] 的文本，0.1 秒后换回普通文本。
 ## 如果这 0.1 秒内又得了一次分，前一次的"换回"必须作废，
 ## 否则会把新分数刚设好的抖动文本抹掉。_score_pop_id 就是干这个的。
-func _add_score(points: int, player_id: bool) -> void:
+func _add_score(points: int, player_id: int) -> void:
 	var label: RichTextLabel
 	var value: int
 
-	if player_id:
+	if player_id == 1:
 		player_1_score_num = maxi(player_1_score_num + points, 0)
 		label = player_1_score
 		value = player_1_score_num
@@ -176,7 +183,8 @@ func _add_score(points: int, player_id: bool) -> void:
 		label = player_2_score
 		value = player_2_score_num
 
-	var slot := 0 if player_id else 1
+	# 编号直接当下标：数组里 0 位是 1P，1 位是 2P。
+	var slot := player_id - 1
 	_score_pop_id[slot] += 1
 	var pop_id: int = _score_pop_id[slot]
 
@@ -208,11 +216,11 @@ func die_effect(player_position: Vector2) -> void:
 
 
 ## 玩家死亡：播演出、显示倒计时、到点重生。
-func _on_player_die(player_id: bool, player_position: Vector2) -> void:
+func _on_player_die(player_id: int, player_position: Vector2) -> void:
 	die_effect(player_position)
 
 	# 倒计时的数字用死者队伍的颜色，一眼能看出在等谁。
-	if player_id:
+	if player_id == 1:
 		respawn_time_information.add_theme_color_override("font_color", Color(1, 0.18, 0.198))
 	else:
 		respawn_time_information.add_theme_color_override("font_color", Color(0, 0.62, 0.736))
@@ -225,7 +233,7 @@ func _on_player_die(player_id: bool, player_position: Vector2) -> void:
 
 	# 每人一个计时器。共用一个的话，第二个人死亡会把第一个人的倒计时重置，
 	# 先死的人会被无限拖后。
-	var timer: Timer = respawn_timer_1 if player_id else respawn_timer_2
+	var timer: Timer = respawn_timer_1 if player_id == 1 else respawn_timer_2
 	timer.start()
 
 	await timer.timeout
@@ -315,7 +323,7 @@ func _has_pause_menu() -> bool:
 
 
 ## 出生点：按视口比例算，不写死坐标。
-func _spawn_position(player_id: bool) -> Vector2:
+func _spawn_position(player_id: int) -> Vector2:
 	var view := get_viewport_rect().size
-	var x_ratio := SPAWN_X_RATIO_1 if player_id else SPAWN_X_RATIO_2
+	var x_ratio := SPAWN_X_RATIO_1 if player_id == 1 else SPAWN_X_RATIO_2
 	return Vector2(view.x * x_ratio, view.y * 0.5)

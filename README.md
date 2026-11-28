@@ -71,6 +71,7 @@ The only goal is to **destroy the opponent in a head-to-head battle**.
 - **位移只在 `_physics_process` 推进。** 渲染帧只做头部朝向这类纯表现，否则 60Hz 和 144Hz 手感会不一样。
 - **世界挂在 `CanvasLayer` 下面。** 死亡推镜是缩放这个画布层实现的，等于没有摄像机。想加镜头跟随时需要把玩家移出画布层并引入 `Camera2D`，文件头有说明。
 - **分数只在 `main.gd` 算。** 碰撞检测（`inspector`）只上报撞到了谁，玩家自己不知道分值。
+- **玩家实体不读输入。** 移动方向和冲刺意愿由 `main.gd` 注入的 `InputSource` 回答（人类玩家是 `HumanInput`），以后接 AI 只是换一个输入源。
 - **复活计时器一人一个。** 共用一个的话，后死的人会重置先死的人的倒计时。
 
 运行方式：用 Godot 4.7 打开本目录直接运行。导出 Web 需要在导出预设里新建一个 Web 预设（当前仓库只带了 Windows 预设）。

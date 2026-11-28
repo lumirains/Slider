@@ -1,12 +1,14 @@
-## 玩家实体：把输入转成位移，处理冲刺、被击中与死亡。
+## 玩家实体：把输入源的回答转成位移，处理冲刺、被击中与死亡。
 ##
 ## 负责：
-## - 读输入算移动方向，通过 VelocityComponent 推进位移
+## - 向注入的输入源要方向，通过 VelocityComponent 推进位移
+## - 每物理帧轮询一次冲刺意愿（wants_dash），决定何时 dash
 ## - 头部朝向跟随速度方向（纯表现，只在渲染帧更新）
 ## - 冲刺：先提速再收尾
 ## - 被命中时的反馈粒子，以及自己的死亡流程
 ##
 ## 不负责：
+## - 读输入（输入源由 Main 注入，实体只认 InputSource 契约）
 ## - 撞到了谁、值多少分（Inspector 上报命中，Main 决定分数）
 ## - 复活（Main 收到 player_die 后自己计时重生）
 ##
@@ -39,11 +41,14 @@ const HEAD_MATERIAL_2 := preload("res://Scene/Player/head2.tres")
 const HIT_MATERIAL_1 := preload("res://Scene/Player/hit1.tres")
 const HIT_MATERIAL_2 := preload("res://Scene/Player/hit2.tres")
 
-## 玩家标识：true 为 1P，false 为 2P。
-## 它决定四件事：读哪一组输入动作、用哪套材质、出生在左边还是右边。
-## TODO: 换成 int（1/2）。布尔值在计分、计时器、出生点里都要再转一次，
-##       而且 "false 表示 2P" 这种约定读代码时要想一下。
-@export var player_id: bool = true
+## 玩家编号：1 为 1P，2 为 2P。它决定三件事：用哪套材质、出生在左边还是右边、
+## 信号里上报给 Main 的身份。读哪一组输入动作这件事归注入的输入源
+## （见 HumanInput.player_id），两边都由 main.add_player 从同一个编号喂进去。
+@export var player_id: int = 1
+
+## 回答"想去哪、想不想冲刺"的输入源。由 Main 注入，实体不自己找输入。
+## 没有它实体只能站着（见 InputSource 的默认回答）。
+var input_source: InputSource
 
 @onready var velocity_component: VelocityComponent = %VelocityComponent
 @onready var inspector: Area2D = %Inspector
@@ -52,18 +57,10 @@ const HIT_MATERIAL_2 := preload("res://Scene/Player/hit2.tres")
 @onready var hit: GPUParticles2D = %Hit
 
 ## 自己死亡时发出。Main 收到后开始给这个玩家计时复活。
-signal player_die(player_id: bool, at: Vector2)
+signal player_die(player_id: int, at: Vector2)
 
 ## 自己撞到了某个对象。分数不由玩家决定，所以这里只上报"撞到了谁"。
-signal hit_landed(player_id: bool, victim: Node2D)
-
-# 输入动作名。在 _ready 里按 player_id 拼一次就固定下来，
-# 避免每帧去拼字符串（每帧都会产生新的 String，白给 GC 压力）。
-var _move_left: StringName
-var _move_right: StringName
-var _move_up: StringName
-var _move_down: StringName
-var _dash_action: StringName
+signal hit_landed(player_id: int, victim: Node2D)
 
 var _is_dashing: bool = false
 var _is_dead: bool = false
@@ -74,7 +71,7 @@ var _last_facing: Vector2 = Vector2.UP
 
 
 func _ready() -> void:
-	_bind_input_actions()
+	assert(input_source != null, "Player 没有输入源：由 main.gd 的 add_player 注入（见 InputSource 契约）")
 	_apply_team_materials()
 
 	inspector.hit.connect(_on_inspector_hit)
@@ -84,12 +81,20 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 
+	# 冲刺判定轮询输入契约。wants_dash() 是一次性回答，而且必须放在
+	# 下面的提前返回之前问——否则冲刺期间按下的那一下不会被消费，
+	# 会憋到冲刺结束后突然冒出来一次迟到的冲刺。
+	if input_source.wants_dash():
+		dash(_dash_direction())
+
 	# 冲刺期间不接受转向，保持冲刺开始时的速度方向。
+	# dash() 起步时已经按冲刺速度走了一步，这里同帧再走一步：
+	# 两步合起来才是冲刺的实际起步位移（旧版是输入分发和物理帧各走一步）。
 	if _is_dashing:
 		velocity_component.move(self)
 		return
 
-	velocity_component.accelerate_in_direction(get_movement_direction(), delta)
+	velocity_component.accelerate_in_direction(input_source.get_movement_direction(), delta)
 	velocity_component.move(self)
 
 	# 记录朝向。加一个下限是为了忽略刹停时的残余微小速度，
@@ -107,30 +112,15 @@ func _process(_delta: float) -> void:
 	head.rotation = velocity.angle() + PI / 2.0
 
 
-func _input(_event: InputEvent) -> void:
-	if _is_dead or _is_dashing:
-		return
-
-	if not Input.is_action_just_pressed(_dash_action):
-		return
-
-	# 方向来源优先级：当前速度 → 当前输入 → 最后朝向。
-	# 最后一档保证静止时也能冲出去，而不是按了没反应。
+## 冲刺方向来源优先级：当前速度 → 当前输入 → 最后朝向。
+## 最后一档保证静止时也能冲出去，而不是按了没反应。
+func _dash_direction() -> Vector2:
 	var direction := velocity.normalized()
 	if direction == Vector2.ZERO:
-		direction = get_movement_direction().normalized()
+		direction = input_source.get_movement_direction().normalized()
 	if direction == Vector2.ZERO:
 		direction = _last_facing
-
-	dash(direction)
-
-
-## 当前输入的移动方向。未归一化：摇杆推一半就只走一半。
-func get_movement_direction() -> Vector2:
-	return Vector2(
-		Input.get_axis(_move_left, _move_right),
-		Input.get_axis(_move_up, _move_down),
-	)
+	return direction
 
 
 ## 沿 direction 冲刺：先提到 2 倍速保持 0.12 秒，再降到 0.2 倍速保持 0.08 秒。
@@ -194,19 +184,9 @@ func die() -> void:
 	queue_free()
 
 
-## 把输入动作名按玩家编号拼好存起来。动作名定义在 project.godot 的 [input] 里。
-func _bind_input_actions() -> void:
-	var suffix := "1" if player_id else "2"
-	_move_left = StringName("move_left" + suffix)
-	_move_right = StringName("move_right" + suffix)
-	_move_up = StringName("move_up" + suffix)
-	_move_down = StringName("move_down" + suffix)
-	_dash_action = StringName("dash" + suffix)
-
-
 ## 按队伍挂上对应颜色的粒子材质。1P 红，2P 青。
 func _apply_team_materials() -> void:
-	if player_id:
+	if player_id == 1:
 		body.process_material = BODY_MATERIAL_1
 		head.process_material = HEAD_MATERIAL_1
 		hit.process_material = HIT_MATERIAL_1
