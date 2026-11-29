@@ -8,13 +8,14 @@
 ## 0. 许可证与素材清偿（挂 MIT 的前置条件）
 
 MIT 只覆盖代码。素材不干净就挂 MIT，等于对所有东西宣称所有权，比没有许可证更糟。
-（2026-11-28：border / scan_line / enemy_border 已重写，字体已迁 `assets/fonts/` 附 OFL.txt，
-LICENSE / CREDITS 已挂，Goodnightmare 已删。转场与背景两个 shader 按用户决定还原为原版，
+（2026-11-29：border / enemy_border 已重写（等用户复看），字体已迁 `assets/fonts/` 附 OFL.txt，
+LICENSE / CREDITS 已挂，Goodnightmare 已删。转场、背景、扫描线三个 shader 按用户决定还原为原版，
 授权问题随之挂起，文件头已如实标注。剩余项：）
 
 - [ ] 【挂起勿动——等用户重启 shader 工作】`assets/Shader/change_scene.gdshader`（Balatro 移植）重写或移除，否则不能挂 MIT
 - [ ] 【挂起勿动——等用户重启 shader 工作】`assets/Shader/in_game_background.gdshader`（Shadertoy mtfBRr，默认 CC BY-NC-SA）定案：溯源作者许可，或重写
-- 说明：border / scan_line / enemy_border 三个已重写的 shader 同样处于挂起状态，等用户复看后再动。
+- [ ] 【挂起勿动——等用户重启 shader 工作】`assets/Shader/scan_line.gdshader`（原版保留）定案：溯源，或重写
+- 说明：border / enemy_border 两个已重写的 shader 同样处于挂起状态，等用户复看后再动。
 - [ ] `Circuit Duel.mp3` 在 CREDITS 补记生成工具与日期（ID3 已清完）
 - [ ] `cover.png` 确认归属（看图是对局截图，应为自制；外部素材 = 记来源）
 - [ ] `option_ui.png` 确认归属（操作说明图，键位与 project.godot 一致，应为自制）

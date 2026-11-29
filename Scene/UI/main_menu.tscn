@@ -22,6 +22,16 @@ shader_parameter/tint = Vector3(0.25, 0.2, 0.5)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_07dnf"]
 shader = ExtResource("2_i033e")
+shader_parameter/Line_Smoothness = 0.045
+shader_parameter/Line_Width = 0.09
+shader_parameter/Brightness = 3.0
+shader_parameter/Rotation_deg = 30.0
+shader_parameter/Distortion = 1.6
+shader_parameter/Speed = 0.4
+shader_parameter/Position = 0.0
+shader_parameter/Position_Min = 0.25
+shader_parameter/Position_Max = 0.5
+shader_parameter/Alpha = 0.6
 
 [node name="MainMenu" type="Node2D"]
 script = ExtResource("1_vnkbl")

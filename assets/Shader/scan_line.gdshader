@@ -1,38 +1,73 @@
-// 来源：自写（原版来源不可考，按 ROADMAP 0.2 溯源失败后重写，未沿用原实现）
-// 许可：MIT（随本仓库）
-// 修改：——（原创实现）
-//
-// 斜向来回扫过整屏的一条柔光带，纯装饰。
-// 叠在背景之上、UI 之下，用 premul alpha 做出"扫过时提亮"的效果。
+// 来源：原版保留（来源不可考，ROADMAP 0.2 溯源失败，处理方式挂起）
+// 许可：未明——仓库挂 MIT 期间此文件是已知未清偿项
+// 修改：未修改（仅加本三行头注释）
+
 shader_type canvas_item;
 render_mode blend_premul_alpha;
 
-// 光带法线方向，单位：度。0 = 竖直扫动，90 = 水平扫动。
-uniform float angle_deg : hint_range(-90.0, 90.0) = 30.0;
-// 一次完整往返扫动的时长，单位：秒。
-uniform float speed = 2.5;
-// 光带半宽（UV 空间，0..1）。
-uniform float width : hint_range(0.02, 0.5) = 0.09;
-// 亮度增益：>1 时中心过曝成纯白。
-uniform float brightness = 3.0;
-// 整体强度上限。
-uniform float alpha : hint_range(0.0, 1.0) = 0.6;
+uniform float Line_Smoothness : hint_range(0, 0.1) = 0.045;
+uniform float Line_Width : hint_range(0, 0.2) = 0.09;
+uniform float Brightness = 3.0;
+uniform float Rotation_deg : hint_range(-90, 90) = 30;
+uniform float Distortion : hint_range(1, 2) = 1.6;
+uniform float Speed = 0.4;
+uniform float Position : hint_range(0, 1) = 0;
+uniform float Position_Min = 0.25;
+uniform float Position_Max = 0.5;
+uniform float Alpha : hint_range(0, 1) = 0.6;
+
+vec2 rotate_uv(vec2 uv, vec2 center, float rotation, bool use_degrees){
+		float _angle = rotation;
+		if(use_degrees){
+			_angle = rotation * (3.1415926/180.0);
+		}
+		mat2 _rotation = mat2(
+			vec2(cos(_angle), -sin(_angle)),
+			vec2(sin(_angle), cos(_angle))
+		);
+		vec2 _delta = uv - center;
+		_delta = _rotation * _delta;
+		return _delta + center;
+	}
 
 void fragment() {
-	float rad = radians(angle_deg);
-	vec2 dir = vec2(sin(rad), cos(rad)); // 垂直于光带的方向
 
-	// 三角波 0 -> 1 -> 0，光带沿法线来回扫
-	float cycle = abs(fract(TIME / speed) * 2.0 - 1.0);
-	float band_center = mix(-0.7, 0.7, cycle);
+	vec2 center_uv = UV - vec2(0.5, 0.5);
+	float gradient_to_edge = max(abs(center_uv.x), abs(center_uv.y));
+	gradient_to_edge = gradient_to_edge * Distortion;
+	gradient_to_edge = 1.0 - gradient_to_edge;
+	vec2 rotaded_uv = rotate_uv(UV, vec2(0.5, 0.5), Rotation_deg, true);
 
-	// 像素到光带中心的距离，在半宽内平滑衰减
-	float d = abs(dot(UV - vec2(0.5), dir) - band_center);
-	float band = smoothstep(width, width * 0.15, d);
+	float remapped_position;
+	{
+		float output_range = Position_Max - Position_Min;
+		remapped_position = Position_Min + output_range * Position;
+	}
 
-	// 靠近屏幕边缘压暗，避免光带扫到边框时生硬
-	float vignette = 1.0 - smoothstep(0.3, 0.7, length(UV - vec2(0.5)));
+	float remapped_time = TIME * Speed + remapped_position;
+	remapped_time = fract(remapped_time);
+	{
+		float output_range = 2.0 - (-2.0);
+		remapped_time = -2.0 + output_range * remapped_time;
+	}
 
-	float intensity = band * brightness * vignette * alpha;
-	COLOR = vec4(vec3(1.0) * intensity, intensity); // premul alpha：rgb 乘过 a
+	vec2 offset_uv = vec2(rotaded_uv.xy) + vec2(remapped_time, 0.0);
+	float line = vec3(offset_uv, 0.0).x;
+	line = abs(line);
+	line = gradient_to_edge * line;
+	line = sqrt(line);
+
+	float line_smoothness = clamp(Line_Smoothness, 0.001, 1.0);
+	float offset_plus = Line_Width + line_smoothness;
+	float offset_minus = Line_Width - line_smoothness;
+
+	float remapped_line;
+	{
+		float input_range = offset_minus - offset_plus;
+		remapped_line = (line - offset_plus) / input_range;
+	}
+	remapped_line = remapped_line * Brightness;
+	remapped_line = min(remapped_line, Alpha);
+	COLOR.rgb = vec3(COLOR.xyz) * vec3(remapped_line);
+	COLOR.a = remapped_line;
 }
