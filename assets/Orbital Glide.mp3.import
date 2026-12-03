@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://cn4i76ft8tstv"
+path="res://.godot/imported/Orbital Glide.mp3-a1c642ed401d17335c7d2bcecd056971.mp3str"
+
+[deps]
+
+source_file="res://assets/Orbital Glide.mp3"
+dest_files=["res://.godot/imported/Orbital Glide.mp3-a1c642ed401d17335c7d2bcecd056971.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

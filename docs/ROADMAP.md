@@ -8,15 +8,12 @@
 ## 0. 许可证与素材清偿（挂 MIT 的前置条件）
 
 MIT 只覆盖代码。素材不干净就挂 MIT，等于对所有东西宣称所有权，比没有许可证更糟。
-（2026-11-29：border / enemy_border 已重写（等用户复看），字体已迁 `assets/fonts/` 附 OFL.txt，
-LICENSE / CREDITS 已挂，Goodnightmare 已删。转场、背景、扫描线三个 shader 按用户决定还原为原版，
-授权问题随之挂起，文件头已如实标注。剩余项：）
+（2026-11-29：border / enemy_border 已重写，字体已迁 `assets/fonts/` 附 OFL.txt，
+LICENSE / CREDITS 已挂，Goodnightmare 已删。
+2026-12-02：change_scene / in_game_background / scan_line / crt_moniter 四个 shader 已全部重写为自写 MIT 版本，详见 `docs/SHADER_REWRITE_HANDOFF.md`，待实机复看效果。剩余项：）
 
-- [ ] 【挂起勿动——等用户重启 shader 工作】`assets/Shader/change_scene.gdshader`（Balatro 移植）重写或移除，否则不能挂 MIT
-- [ ] 【挂起勿动——等用户重启 shader 工作】`assets/Shader/in_game_background.gdshader`（Shadertoy mtfBRr，默认 CC BY-NC-SA）定案：溯源作者许可，或重写
-- [ ] 【挂起勿动——等用户重启 shader 工作】`assets/Shader/scan_line.gdshader`（原版保留）定案：溯源，或重写
-- 说明：border / enemy_border 两个已重写的 shader 同样处于挂起状态，等用户复看后再动。
-- [ ] `Circuit Duel.mp3` 在 CREDITS 补记生成工具与日期（ID3 已清完）
+- [ ] 实机复看 `assets/Shader/` 下 6 个自写 MIT shader 的视觉效果（尤其是 `change_scene.gdshader` 曲速转场节奏与扭曲度）
+- [ ] 检查新增 3 首 BGM（`Zero-G Duel.mp3` / `Orbital Glide.mp3` / `Deep Space Drift.mp3`）是否需要清除 ID3 元数据标签，并确认 Godot 已生成对应 `.import` 文件
 - [ ] `cover.png` 确认归属（看图是对局截图，应为自制；外部素材 = 记来源）
 - [ ] `option_ui.png` 确认归属（操作说明图，键位与 project.godot 一致，应为自制）
 - [ ] `icon.svg` 换回自制图标（仓库历史里始终是 Godot 默认图标；自制版如果还在别的副本里，放进来即可）
