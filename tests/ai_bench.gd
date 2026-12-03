@@ -157,7 +157,7 @@ func _start_next_game() -> void:
 
 	# 直接调 main 的开局入口（ModeChoose 的开始按钮最终也是走到它），
 	# 跳过的只有过场遮罩。它负责：播种、建决策日志、2P 换 AI 源、启动计时。
-	_main._on_mode_selected(GameMode.PURE, Opponent.AI, 0)
+	_main._on_mode_selected(Opponent.AI)
 	_main.mode_choose.free()
 	paused = false
 
@@ -180,9 +180,7 @@ func _replace_p1_input_with_ai() -> void:
 
 	var p1_ai := AiInput.new()
 	p1_ai.players_container = _main.players
-	p1_ai.enemies_container = _main.enemies
 	p1_ai.arena = _main._arena_rect()
-	p1_ai.is_timed_mode = false
 	p1_ai.rng = _main.match_rng
 	p1_ai.decision_log = _main.decision_log
 

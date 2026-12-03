@@ -34,7 +34,9 @@ func _ready() -> void:
 	life_time.timeout.connect(die)
 
 	# 出生保护。等满 1 秒再把碰撞打开，给双方反应时间。
-	await get_tree().create_timer(SPAWN_GRACE_TIME).timeout
+	await get_tree().create_timer(SPAWN_GRACE_TIME, true, true).timeout
+	if not is_instance_valid(self) or _is_dying:
+		return
 	call_deferred("_enable_collision")
 
 
@@ -54,8 +56,9 @@ func die() -> void:
 	out_line.emitting = false
 	out_line.speed_scale = 2.0
 
-	await get_tree().create_timer(FADE_OUT_TIME).timeout
-	queue_free()
+	await get_tree().create_timer(FADE_OUT_TIME, true, true).timeout
+	if is_instance_valid(self):
+		queue_free()
 
 
 ## 还能不能被撞。AI 感知用它挑可拾取物：消散中的敌人不算数。
@@ -64,6 +67,8 @@ func is_collectible() -> bool:
 
 
 func _enable_collision() -> void:
+	if _is_dying:
+		return
 	collision_shape.disabled = false
 
 

@@ -34,11 +34,11 @@ const SNAPSHOT_BUFFER_LIMIT: int = 20
 
 ## 全部玩家所在的容器，由 main 注入。对手 = 里面另一个 Player。
 var players_container: Node2D
-## 敌人（限时模式可拾取物）所在的容器，由 main 注入。
-var enemies_container: Node2D
+## 可拾取物（Enemy）所在的容器，可选；纯 1v1 模式下为 null。
+var enemies_container: Node2D = null
 ## 场地范围（世界坐标，已内收留白），由 main 注入。
 var arena: Rect2 = Rect2()
-## 是否限时模式，由 main 注入；只有它才有 COLLECT。
+## 是否启用拾取物分支，由外部按需注入；纯 1v1 默认 false。
 var is_timed_mode: bool = false
 ## 本局共用随机源，由 main 注入并播种（同 seed 同结果，ROADMAP 第 4 节）。
 ## 不经 main 的用法（tests/ai_smoke.gd）不注入：决策用 AiBrain 自建的
@@ -67,8 +67,8 @@ func _ready() -> void:
 	# 输入源由 main 挂在玩家下面，父子关系本身就是"我是谁"。
 	var owner_player := get_parent() as Player
 	assert(owner_player != null, "AiInput 必须挂在 Player 下面（见 main._make_input_source）")
-	assert(players_container != null and enemies_container != null,
-			"AiInput 缺环境引用：由 main._make_input_source 按字段名注入")
+	assert(players_container != null,
+			"AiInput 缺 players_container 引用：由 main._make_input_source 按字段名注入")
 	_owner_player = owner_player
 
 	_perception.set_up(owner_player, players_container, enemies_container)
@@ -123,9 +123,9 @@ func _on_brain_state_changed(from_state: int, to_state: int, at_time: float) -> 
 ## 环境引用齐了才开始感知。玩家被死亡流程释放时输入源会跟着散，
 ## 中间那几帧静默待机即可。
 func _is_environment_ready() -> bool:
-	if players_container == null or enemies_container == null:
+	if players_container == null:
 		return false
-	return is_instance_valid(players_container) and is_instance_valid(enemies_container)
+	return is_instance_valid(players_container)
 
 
 ## 反应延迟的实现：拿"现在减去延迟"那一刻或之前最近的快照给决策吃。

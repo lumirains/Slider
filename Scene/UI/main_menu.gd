@@ -32,7 +32,8 @@ func _on_quit_pressed() -> void:
 func _on_option_pressed() -> void:
 	# 先铺遮罩，等屏幕变成纯色再把选项面板叠上来，
 	# 否则玩家会看到面板"啪"地一下出现。
-	await SceneLoader.cover()
+	if not await SceneLoader.cover():
+		return
 
 	var option_menu_instance: CanvasLayer = option_menu_scene.instantiate()
 	add_child(option_menu_instance)

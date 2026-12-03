@@ -1,10 +1,9 @@
-[gd_scene load_steps=9 format=3 uid="uid://ctpcriqlcgahx"]
+[gd_scene load_steps=8 format=3 uid="uid://ctpcriqlcgahx"]
 
 [ext_resource type="Script" uid="uid://b8l3lrqhqs3d1" path="res://Scene/UI/option_menu.gd" id="1_80djw"]
 [ext_resource type="Shader" uid="uid://cpam8dlvxiucc" path="res://assets/Shader/in_game_background.gdshader" id="1_vhamu"]
 [ext_resource type="Shader" uid="uid://b8b1iy6bok0uj" path="res://assets/Shader/scan_line.gdshader" id="2_lcx86"]
 [ext_resource type="Texture2D" uid="uid://cvq61yjtigowx" path="res://assets/option_ui.png" id="3_v6qh6"]
-[ext_resource type="PackedScene" uid="uid://c2f1f2dlrveog" path="res://Scene/UI/fore_ground.tscn" id="3_wa0yl"]
 [ext_resource type="Theme" uid="uid://dh8dblbdpjymt" path="res://Scene/UI/theme.tres" id="4_dgrva"]
 
 
@@ -24,14 +23,14 @@ shader_parameter/tint = Vector3(0.25, 0.2, 0.5)
 shader = ExtResource("2_lcx86")
 shader_parameter/Line_Smoothness = 0.045
 shader_parameter/Line_Width = 0.09
-shader_parameter/Brightness = 3.0
+shader_parameter/Brightness = 1.6
 shader_parameter/Rotation_deg = 30.0
 shader_parameter/Distortion = 1.6
-shader_parameter/Speed = 0.4
+shader_parameter/Speed = 0.18
 shader_parameter/Position = 0.0
 shader_parameter/Position_Min = 0.25
 shader_parameter/Position_Max = 0.5
-shader_parameter/Alpha = 0.6
+shader_parameter/Alpha = 0.28
 
 [node name="OptionMenu" type="CanvasLayer"]
 script = ExtResource("1_80djw")
@@ -102,7 +101,7 @@ custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 theme = ExtResource("4_dgrva")
 theme_override_font_sizes/font_size = 64
-text = "FullScreen"
+text = "Fullscreen"
 
 [node name="AudioOption" type="Button" parent="UI/MarginContainer/HBoxContainer/VBoxContainer"]
 unique_name_in_owner = true
@@ -119,6 +118,3 @@ layout_mode = 2
 theme = ExtResource("4_dgrva")
 theme_override_font_sizes/font_size = 64
 text = "Back to menu"
-
-[node name="ForeGround" parent="." instance=ExtResource("3_wa0yl")]
-layer = 2

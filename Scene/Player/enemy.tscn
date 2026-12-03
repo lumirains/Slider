@@ -63,6 +63,7 @@ script = ExtResource("1_lf78k")
 
 [node name="LifeTime" type="Timer" parent="."]
 unique_name_in_owner = true
+process_callback = 0
 wait_time = 12.0
 autostart = true
 

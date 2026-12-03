@@ -45,7 +45,6 @@ const ABSENCE_POSITION_TOLERANCE := 300.0
 
 var _world: Node2D
 var _players_container: Node2D
-var _enemies_container: Node2D
 var _ai_player: Player
 var _ai_input: AiInput
 var _opponent: Player
@@ -53,7 +52,6 @@ var _opponent: Player
 var _orbit := OrbitState.new()
 
 var _sampled_frames := 0
-var _next_sample_at := 0
 var _directions: Array[Vector2] = []
 var _failures: Array[String] = []
 
@@ -110,10 +108,6 @@ func _build_world() -> void:
 	_players_container.name = "Players"
 	_world.add_child(_players_container)
 
-	_enemies_container = Node2D.new()
-	_enemies_container.name = "Enemies"
-	_world.add_child(_enemies_container)
-
 	_ai_input = _make_ai_input(arena)
 	_ai_player = _spawn_player(2, arena_center, _ai_input)
 
@@ -124,9 +118,7 @@ func _build_world() -> void:
 func _make_ai_input(arena: Rect2) -> AiInput:
 	var ai_input := AiInput.new()
 	ai_input.players_container = _players_container
-	ai_input.enemies_container = _enemies_container
 	ai_input.arena = arena
-	ai_input.is_timed_mode = false
 	return ai_input
 
 

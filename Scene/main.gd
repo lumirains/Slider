@@ -2,17 +2,16 @@
 ##
 ## 负责：
 ## - 实例化两个玩家，按 Opponent 给 2P 注入人类或 AI 的输入源，接住他们的 player_die 和 hit_landed
-## - 开局播种本局随机源（match_rng）并注入 AI 输入源与敌人组件；
+## - 开局播种本局随机源（match_rng）并注入 AI 输入源；
 ##   同 seed 同结果（ROADMAP 第 4 节），自动对战 runner（tests/ai_bench.gd）靠它复现整轮
-## - 开局建 AI 决策日志（AiDecisionLog），双方 AI 的状态切换写同一份文件
+## - 开局在 AI 对局建 AI 决策日志（AiDecisionLog），双方 AI 的状态切换写同一份文件
 ## - 收到命中后决定加几分（分数只在这里算，别的地方不碰）
 ## - 每个玩家死了就单独计时，到点重生
-## - 结算演出、暂停菜单、退出对局
+## - 暂停菜单、退出对局、统一管理死亡推镜与全局慢放 Tween
 ##
 ## 不负责：
 ## - 玩家怎么动（player.gd）
 ## - 撞上了什么（inspector.gd）
-## - 敌人怎么生成（enemy_component.gd）
 ## - 时间怎么走（time_component.gd）
 ## - 决策日志怎么写（ai_decision_log.gd）
 ##
@@ -27,8 +26,6 @@
 ## 就得把玩家移出 CanvasLayer 并引入 Camera2D，同时会改变推镜的观感。
 extends Node2D
 
-## 撞到敌人得几分。
-const SCORE_HIT_ENEMY: int = 1
 ## 撞到对手得几分。
 const SCORE_HIT_PLAYER: int = 10
 
@@ -50,11 +47,9 @@ const AI_ARENA_MARGIN: float = 48.0
 @export var player_scene: PackedScene
 @export var pause_menu_scene: PackedScene
 
-@onready var mode_choose = %ModeChoose
-@onready var time_component = %TimeComponent
-@onready var enemy_component = %EnemyComponent
+@onready var mode_choose: ModeChoose = %ModeChoose
+@onready var time_component: TimeComponent = %TimeComponent
 @onready var players: Node2D = %Players
-@onready var enemies: Node2D = %Enemies
 @onready var respawn_timer_1: Timer = %RespawnTimer1
 @onready var respawn_timer_2: Timer = %RespawnTimer2
 @onready var respawn_time_information: Label = %RespawnTimeInformation
@@ -62,26 +57,16 @@ const AI_ARENA_MARGIN: float = 48.0
 @onready var player_1_score: RichTextLabel = %Player1Score
 @onready var player_2_score: RichTextLabel = %Player2Score
 @onready var time_count: RichTextLabel = %TimeCount
-@onready var game_over: MarginContainer = %GameOver
-@onready var score_bottom: MarginContainer = %ScoreBottom
-@onready var score_distance: HBoxContainer = %ScoreDistance
-@onready var firework: GPUParticles2D = %Firework
 
 var player_1_instance: Player
 var player_2_instance: Player
-
-## 结算演出期间为 true，用来屏蔽暂停菜单。
-var _is_game_over: bool = false
-
-## 是否在限时模式。只有限时模式才需要每帧刷新倒计时文本。
-var _is_timed_mode: bool = false
 
 ## 本局对手（人类 / AI），由 ModeChoose 在按下开始时选定。
 ## 对局场景载入时对手还没选，所以默认人类——和改动前的双人局完全一致。
 var _opponent: int = Opponent.HUMAN
 
-## 本局共用随机源：AI 的瞄准误差/绕圈起手与敌人的刷出节奏都从这里取数。
-## 开局按 match_seed 播种后，注入给每个 AI 输入源与敌人组件（见 _on_mode_selected）。
+## 本局共用随机源：AI 的瞄准误差/绕圈起手从这里取数。
+## 开局按 match_seed 播种后，注入给每个 AI 输入源（见 _on_mode_selected）。
 var match_rng := RandomNumberGenerator.new()
 ## 本局随机种子。负数 = 开局时随机化（正常对局）；>= 0 = 固定种子（复现用），
 ## 由自动对战 runner 在开局前设置。播种后的实际值会写进决策日志文件头。
@@ -99,6 +84,10 @@ var time_count_num: int = 0
 # 下标 0 是 1P，1 是 2P。
 var _score_pop_id: Array[int] = [0, 0]
 
+# 统一持有的镜头推镜与全局慢放 Tween，防止双杀并发抢占属性。
+var _die_effect_tween: Tween
+var _time_scale_tween: Tween
+
 
 func _ready() -> void:
 	add_player(1)
@@ -108,13 +97,9 @@ func _ready() -> void:
 
 	mode_choose.mode_selected.connect(_on_mode_selected)
 	time_component.add_one_second.connect(_on_add_one_second)
-	time_component.gameover.connect(_on_game_over)
 
 
 func _process(_delta: float) -> void:
-	if _is_timed_mode:
-		_update_count_down()
-
 	# 复活倒计时直接由两个计时器的剩余时间推导，不另外维护一个标志位。
 	# 谁都没在等复活时，label 是隐藏的，这里就不用算。
 	if not respawn_time_information.visible:
@@ -124,11 +109,10 @@ func _process(_delta: float) -> void:
 
 
 ## 由 ModeChoose 在按下开始时调用。
-func _on_mode_selected(mode: int, opponent: int, duration_seconds: int) -> void:
-	_is_timed_mode = mode == GameMode.TIMED
+func _on_mode_selected(opponent: int) -> void:
 	_opponent = opponent
 
-	# 先播种再建输入源：AI 与敌人共用这一个随机源，同 seed 必同结果。
+	# 先播种再建输入源：双方 AI 共用这一个随机源，同 seed 必同结果。
 	# seed >= 0 是 runner 给的固定种子；负数随机化，实际种子照样记进日志头，
 	# 想复盘哪局就拿哪局的 seed。
 	if match_seed >= 0:
@@ -136,18 +120,14 @@ func _on_mode_selected(mode: int, opponent: int, duration_seconds: int) -> void:
 	else:
 		match_rng.randomize()
 
-	decision_log = AiDecisionLog.new(match_rng.seed,
-			"timed" if _is_timed_mode else "pure")
-
-	# 玩家在 _ready 时就创建了（面板背后能看到他们在原地待机），那时对手还没选，
-	# 2P 先挂的是人类输入。选了 AI 就把输入源换掉：换源即可，实体不用重建。
 	if opponent == Opponent.AI:
+		decision_log = AiDecisionLog.new(match_rng.seed, "pure")
+		# 玩家在 _ready 时就创建了（面板背后能看到他们在原地待机），那时对手还没选，
+		# 2P 先挂的是人类输入。选了 AI 就把输入源换掉：换源即可，实体不用重建。
 		_rebind_input_source(player_2_instance)
 		_spawn_ai_debug_overlay()
 
-	time_component.choose_game_mode(mode, duration_seconds)
-	enemy_component.rng = match_rng
-	enemy_component.set_up(mode, enemies)
+	time_component.start_timer()
 
 	# 对局中用键盘/手柄，鼠标藏起来，避免光标停在画面中间。
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
@@ -190,9 +170,7 @@ func _make_input_source(player_id: int) -> InputSource:
 	# 对手节点由 AI 每拍从容器现取，不缓存，1P 复活换节点后自动跟上。
 	var ai_input := AiInput.new()
 	ai_input.players_container = players
-	ai_input.enemies_container = enemies
 	ai_input.arena = _arena_rect()
-	ai_input.is_timed_mode = _is_timed_mode
 	ai_input.rng = match_rng
 	ai_input.decision_log = decision_log
 	return ai_input
@@ -239,11 +217,8 @@ func _rebind_input_source(player: Player) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
-		if _is_game_over:
-			return
-
-		# 暂停菜单只能有一层。没有这个检查时快速按两下 ESC
+	if event.is_action_pressed("pause") or event.is_action_pressed("exit"):
+		# 暂停菜单只能有一层。没有这个检查时快速按两下 ESC/Space
 		# 会叠出两个暂停菜单，关掉一个还剩一个。
 		if _has_pause_menu():
 			return
@@ -251,24 +226,23 @@ func _input(event: InputEvent) -> void:
 		var pause_menu_instance: PauseMenu = pause_menu_scene.instantiate()
 		add_child(pause_menu_instance)
 
-	if event.is_action_pressed("exit"):
-		exit()
-
 
 ## 退回主菜单。清掉时间缩放和暂停状态，否则新场景一开场就是慢动作。
 func exit() -> void:
+	if is_instance_valid(_time_scale_tween):
+		_time_scale_tween.kill()
+	if is_instance_valid(_die_effect_tween):
+		_die_effect_tween.kill()
+
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 
 	SceneLoader.change_to("res://Scene/UI/main_menu.tscn")
 
 
-## 玩家撞到东西：决定加几分，然后交给 _add_score 显示。
-func _on_player_hit(player_id: int, victim: Node2D) -> void:
-	# 敌人是 StaticBody2D（自己不动），玩家是 CharacterBody2D（会动）。
-	# 这里用类型区分记分规则，改动记分方式只需要动上面两个常量。
-	var points := SCORE_HIT_ENEMY if victim is StaticBody2D else SCORE_HIT_PLAYER
-	_add_score(points, player_id)
+## 玩家撞到东西：直接按击杀得分交给 _add_score 显示。
+func _on_player_hit(player_id: int, _victim: Node2D) -> void:
+	_add_score(SCORE_HIT_PLAYER, player_id)
 
 
 ## 加分并让分数抖一下。
@@ -305,24 +279,37 @@ func _add_score(points: int, player_id: int) -> void:
 ## 玩家死亡后的镜头演出：以死亡点为焦点推近，再退回。
 ## 注意这是缩放整个 BackGround 画布层，不是摄像机（见文件头的已知限制）。
 func die_effect(player_position: Vector2) -> void:
-	var tween_zoom_in := create_tween()
-	tween_zoom_in.parallel().tween_property(back_ground, "scale", Vector2(2.0, 2.0), 0.4)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tween_zoom_in.parallel().tween_property(back_ground, "offset", -player_position, 0.4)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	if is_instance_valid(_die_effect_tween):
+		_die_effect_tween.kill()
 
-	await tween_zoom_in.finished
-
-	var tween_zoom_out := create_tween()
-	tween_zoom_out.parallel().tween_property(back_ground, "scale", Vector2.ONE, 0.4)\
+	_die_effect_tween = create_tween()
+	_die_effect_tween.tween_property(back_ground, "scale", Vector2(2.0, 2.0), 0.4)\
+		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_die_effect_tween.parallel().tween_property(back_ground, "offset", -player_position, 0.4)\
+		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_die_effect_tween.chain().tween_property(back_ground, "scale", Vector2.ONE, 0.4)\
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-	tween_zoom_out.parallel().tween_property(back_ground, "offset", Vector2.ZERO, 0.4)\
+	_die_effect_tween.parallel().tween_property(back_ground, "offset", Vector2.ZERO, 0.4)\
+		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+
+
+## 死亡慢放：统一放物理相位（与 dash / 复活计时器同一时钟），
+## 由 Main 持有句柄，双杀并发时先 kill 旧 Tween 避免抢写 Engine.time_scale。
+func _play_kill_slowmo() -> void:
+	if is_instance_valid(_time_scale_tween):
+		_time_scale_tween.kill()
+
+	_time_scale_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	_time_scale_tween.tween_property(Engine, "time_scale", 0.2, 0.2)\
+		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_time_scale_tween.tween_property(Engine, "time_scale", 1.0, 0.2)\
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 
 
 ## 玩家死亡：播演出、显示倒计时、到点重生。
 func _on_player_die(player_id: int, player_position: Vector2) -> void:
 	die_effect(player_position)
+	_play_kill_slowmo()
 
 	# 倒计时的数字用死者队伍的颜色，一眼能看出在等谁。
 	if player_id == 1:
@@ -366,59 +353,6 @@ func _on_add_one_second() -> void:
 	var minute := floori(time_count_num / 60.0)
 	var second := time_count_num % 60
 	time_count.text = "%d:%02d" % [minute, second]
-
-
-## 限时模式的倒计时：把剩余秒数格式化成 分:秒。
-func _update_count_down() -> void:
-	var left: int = time_component.left_time
-
-	var minute := floori(left / 60.0)
-	var second := left % 60
-	time_count.text = "%d:%02d" % [minute, second]
-
-
-## 结算：弹出 GAME OVER、放烟花、把比分从底部推到中央，最后自动回主菜单。
-func _on_game_over() -> void:
-	_is_game_over = true
-	respawn_time_information.visible = false
-
-	firework.emitting = true
-
-	var tween_game_over := create_tween().chain()
-	game_over.visible = true
-	tween_game_over.tween_property(game_over, "scale", Vector2.ZERO, 0.0)
-	tween_game_over.tween_property(game_over, "scale", Vector2(1.4, 1.4), 0.2)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tween_game_over.tween_property(game_over, "scale", Vector2.ONE, 0.1)\
-		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-
-	# 比分先缩掉，把 margin/separation 改大（看起来像移到画面中央），再弹回来。
-	var tween_score_bottom_in := create_tween()
-	tween_score_bottom_in.tween_property(score_bottom, "scale", Vector2(1.2, 1.2), 0.2)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tween_score_bottom_in.tween_property(score_bottom, "scale", Vector2.ZERO, 0.4)\
-		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-
-	await tween_score_bottom_in.finished
-	score_bottom.add_theme_constant_override("margin_bottom", 256)
-	score_distance.add_theme_constant_override("separation", 180)
-
-	var tween_score_bottom_out := create_tween()
-	tween_score_bottom_out.tween_property(score_bottom, "scale", Vector2(1.2, 1.2), 0.2)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tween_score_bottom_out.tween_property(score_bottom, "scale", Vector2.ONE, 0.1)\
-		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-
-	var tween_time := create_tween().chain()
-	tween_time.tween_property(Engine, "time_scale", 0.2, 0.4)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-
-	await tween_time.finished
-	get_tree().paused = true
-	Engine.time_scale = 1.0
-
-	await get_tree().create_timer(4.0).timeout
-	exit()
 
 
 ## 场上是否已经有一个暂停菜单。用类型判断而不是节点名，

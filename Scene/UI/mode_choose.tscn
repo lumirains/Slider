@@ -1,7 +1,6 @@
-[gd_scene load_steps=8 format=3 uid="uid://uwl63ofvgswb"]
+[gd_scene load_steps=7 format=3 uid="uid://uwl63ofvgswb"]
 
 [ext_resource type="Script" uid="uid://bwhmbc1wrjkyu" path="res://Scene/UI/mode_choose.gd" id="1_yuo81"]
-[ext_resource type="PackedScene" uid="uid://c2f1f2dlrveog" path="res://Scene/UI/fore_ground.tscn" id="2_prf3v"]
 [ext_resource type="Shader" uid="uid://cpam8dlvxiucc" path="res://assets/Shader/in_game_background.gdshader" id="3_rq5me"]
 [ext_resource type="Theme" uid="uid://dh8dblbdpjymt" path="res://Scene/UI/theme.tres" id="4_qdu8q"]
 [ext_resource type="Shader" uid="uid://b8b1iy6bok0uj" path="res://assets/Shader/scan_line.gdshader" id="4_sdmd1"]
@@ -22,14 +21,14 @@ shader_parameter/tint = Vector3(0.25, 0.2, 0.5)
 shader = ExtResource("4_sdmd1")
 shader_parameter/Line_Smoothness = 0.045
 shader_parameter/Line_Width = 0.09
-shader_parameter/Brightness = 3.0
+shader_parameter/Brightness = 1.6
 shader_parameter/Rotation_deg = 30.0
 shader_parameter/Distortion = 1.6
-shader_parameter/Speed = 0.4
+shader_parameter/Speed = 0.18
 shader_parameter/Position = 0.0
 shader_parameter/Position_Min = 0.25
 shader_parameter/Position_Max = 0.5
-shader_parameter/Alpha = 0.6
+shader_parameter/Alpha = 0.28
 
 [node name="ModeChoose" type="CanvasLayer"]
 process_mode = 3
@@ -74,64 +73,12 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
 theme = ExtResource("4_qdu8q")
-text = "Select game mode and opponent"
+text = "Select opponent"
 horizontal_alignment = 1
 
 [node name="VBoxContainer" type="VBoxContainer" parent="BackGround/MarginContainer/VBoxContainer"]
 layout_mode = 2
 theme_override_constants/separation = 32
-
-[node name="AdjustTime" type="HBoxContainer" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 4
-size_flags_vertical = 4
-theme_override_constants/separation = 32
-
-[node name="Minus" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer/AdjustTime"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-theme = ExtResource("4_qdu8q")
-theme_override_font_sizes/font_size = 64
-text = "-"
-
-[node name="Time" type="RichTextLabel" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer/AdjustTime"]
-unique_name_in_owner = true
-clip_contents = false
-layout_mode = 2
-size_flags_horizontal = 4
-theme = ExtResource("4_qdu8q")
-theme_override_colors/default_color = Color(0.0963668, 0.502131, 0.864082, 1)
-theme_override_font_sizes/normal_font_size = 64
-bbcode_enabled = true
-text = "2:00"
-fit_content = true
-autowrap_mode = 0
-
-[node name="Plus" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer/AdjustTime"]
-unique_name_in_owner = true
-layout_mode = 2
-theme = ExtResource("4_qdu8q")
-theme_override_font_sizes/font_size = 64
-text = "+"
-
-[node name="TimingMode" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 4
-theme = ExtResource("4_qdu8q")
-theme_override_font_sizes/font_size = 64
-text = "Timing mode"
-
-[node name="PureMode" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 4
-theme = ExtResource("4_qdu8q")
-theme_override_font_sizes/font_size = 64
-text = "Pure mode"
 
 [node name="HumanOpponent" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer"]
 unique_name_in_owner = true
@@ -156,6 +103,3 @@ size_flags_horizontal = 4
 theme = ExtResource("4_qdu8q")
 theme_override_font_sizes/font_size = 72
 text = "Start"
-
-[node name="ForeGround" parent="." instance=ExtResource("2_prf3v")]
-layer = 3

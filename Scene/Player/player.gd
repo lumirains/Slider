@@ -3,7 +3,7 @@
 ## 负责：
 ## - 向注入的输入源要方向，通过 VelocityComponent 推进位移
 ## - 每物理帧轮询一次冲刺意愿（wants_dash），决定何时 dash
-## - 头部朝向跟随速度方向（纯表现，只在渲染帧更新）
+## - 头部朝向在物理帧同步跟随速度方向（保证子节点 Inspector 碰撞盒与帧率无关）
 ## - 冲刺：先提速再收尾
 ## - 被命中时的反馈粒子，以及自己的死亡流程
 ##
@@ -92,10 +92,12 @@ func _physics_process(delta: float) -> void:
 	# 两步合起来才是冲刺的实际起步位移（旧版是输入分发和物理帧各走一步）。
 	if _is_dashing:
 		velocity_component.move(self)
+		_update_head_transform()
 		return
 
 	velocity_component.accelerate_in_direction(input_source.get_movement_direction(), delta)
 	velocity_component.move(self)
+	_update_head_transform()
 
 	# 记录朝向。加一个下限是为了忽略刹停时的残余微小速度，
 	# 否则松手瞬间的方向抖动会被记下来。
@@ -103,11 +105,12 @@ func _physics_process(delta: float) -> void:
 		_last_facing = velocity.normalized()
 
 
-func _process(_delta: float) -> void:
+## 头部绕身体转：位置和角度在物理帧同步更新，因为伤害判定区 Inspector 挂在 Head 下，
+## 必须保证 60Hz 与 144Hz 下的碰撞盒位姿完全一致。
+func _update_head_transform() -> void:
 	if velocity == Vector2.ZERO:
 		return
 
-	# 头部绕身体转：位置和角度都跟着速度方向走，纯表现。
 	head.position = velocity.normalized() * HEAD_ORBIT_RADIUS
 	head.rotation = velocity.angle() + PI / 2.0
 
@@ -138,14 +141,14 @@ func dash(direction: Vector2) -> void:
 	# 状态序列因此不可复现（ROADMAP 第 4 节）。物理相位按物理 delta 计时，
 	# 第几步收尾是恒定的。process_always 保持 true，与默认行为一致。
 	await get_tree().create_timer(DASH_BOOST_DURATION, true, true).timeout
-	# 冲刺途中可能已经被撞死了，那时节点已被释放，不能再碰任何成员。
-	if not is_instance_valid(self):
+	# 冲刺途中可能已经被撞死了，节点已进入死亡流程或已被释放，不能再改写状态。
+	if not is_instance_valid(self) or _is_dead:
 		return
 
 	velocity_component.velocity = velocity.normalized() * velocity_component.max_speed * DASH_RECOVER_SCALE
 
 	await get_tree().create_timer(DASH_RECOVER_DURATION, true, true).timeout
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or _is_dead:
 		return
 
 	_is_dashing = false
@@ -168,8 +171,8 @@ func die() -> void:
 		return
 	_is_dead = true
 
-	# 关掉自己的判定区，自己不再造成伤害。
-	inspector.monitoring = false
+	# 关掉自己的判定区，自己不再造成伤害（物理信号回调期需延迟修改）。
+	inspector.set_deferred("monitoring", false)
 
 	# 关掉碰撞层：尸体在接下来的 0.4 秒里仍然存在，
 	# 如果还被对手撞到，就会再算一次分。
@@ -180,20 +183,10 @@ func die() -> void:
 
 	player_die.emit(player_id, global_position)
 
-	# 死亡时短暂慢放，让击杀有分量。两段 tween 一共 0.4 秒。
-	# 放物理相位（原因同 dash 的计时器）：它们写的是全局 time_scale，
-	# 何时收尾必须落在恒定的物理步上，否则同一 seed 的对局不可复现。
-	var tween_in := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tween_in.tween_property(Engine, "time_scale", 0.2, 0.2)\
-		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	await tween_in.finished
-
-	var tween_out := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tween_out.tween_property(Engine, "time_scale", 1.0, 0.2)\
-		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-	await tween_out.finished
-
-	queue_free()
+	# 死亡慢放由 Main 统一接管防并发；尸体自身按物理相位保留 0.4 秒后释放。
+	await get_tree().create_timer(0.4, true, true).timeout
+	if is_instance_valid(self):
+		queue_free()
 
 
 ## 按队伍挂上对应颜色的粒子材质。1P 红，2P 青。

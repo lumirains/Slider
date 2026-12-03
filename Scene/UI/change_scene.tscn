@@ -5,17 +5,16 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ude0p"]
 shader = ExtResource("2_gta65")
-shader_parameter/spin_rotation_speed = 2.0
-shader_parameter/move_speed = 2.0
-shader_parameter/offset = Vector2(0, 0)
-shader_parameter/colour_1 = Color(0.208381, 0.000377826, 0.535077, 1)
-shader_parameter/colour_2 = Color(0.0494053, 0.436162, 0.801681, 1)
-shader_parameter/colour_3 = Color(0, 0, 0, 1)
-shader_parameter/contrast = 3.5
-shader_parameter/lighting = 0.4
-shader_parameter/spin_amount = 0.25
-shader_parameter/pixel_filter = 2560.0
-shader_parameter/is_rotating = false
+shader_parameter/move_speed = 0.18
+shader_parameter/warp_bias = 0.3
+shader_parameter/lightning_intensity = 1.0
+shader_parameter/color_bg = Color(0.025, 0.025, 0.045, 1)
+shader_parameter/color_far = Color(0.07, 0.08, 0.13, 1)
+shader_parameter/color_ember = Color(0.4, 0.13, 0.21, 1)
+shader_parameter/color_teal = Color(0.08, 0.28, 0.38, 1)
+shader_parameter/color_wisp = Color(0.74, 0.68, 0.8, 1)
+shader_parameter/color_violet_arc = Color(0.65, 0.22, 1, 1)
+shader_parameter/color_cyan_arc = Color(0.05, 0.86, 1, 1)
 
 [node name="ChangeScene" type="CanvasLayer"]
 process_mode = 3

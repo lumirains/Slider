@@ -49,7 +49,7 @@ var _last_opponent_facing: Vector2 = Vector2.UP
 
 
 ## 注入引用。三个参数类型各不相同，且只有一个调用点（AiInput._ready），见文件头约束。
-func set_up(owner_player: Player, players_container: Node2D, enemies_container: Node2D) -> void:
+func set_up(owner_player: Player, players_container: Node2D, enemies_container: Node2D = null) -> void:
 	_owner = owner_player
 	_players_container = players_container
 	_enemies_container = enemies_container
@@ -165,6 +165,9 @@ func _is_on_opponent_dash_path(self_position: Vector2, opponent_position: Vector
 ## 视野内最近的可拾取物（限时模式刷出的敌人，消散中的不算）。
 ## 敌人不会动也不会骗人，只按距离筛、不做夹角限制。
 func _nearest_pickup() -> Node2D:
+	if _enemies_container == null or not is_instance_valid(_enemies_container):
+		return null
+
 	var best: Node2D = null
 	var best_distance := VIEW_DISTANCE
 
