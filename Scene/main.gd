@@ -35,6 +35,19 @@ const SCORE_POP_DURATION: float = 0.1
 ## 出生点相对视口的横向比例：1P 在左 1/4，2P 在右 3/4，纵向居中。
 const SPAWN_X_RATIO_1: float = 0.25
 const SPAWN_X_RATIO_2: float = 0.75
+## 出生圆圈随机半径，单位 px：避免每次开局完全镜像导致双方反复直线互冲。
+const SPAWN_RANDOM_RADIUS: float = 120.0
+## 多 AI 混战模式参战数量（可按需调整，如 4 / 6 / 8）。
+const BRAWL_PLAYER_COUNT: int = 6
+## 混战模式独立复活等待时间，单位秒（比 1v1 略短以保持节奏紧凑）。
+const BRAWL_RESPAWN_DELAY: float = 3.5
+## 混战模式沿场地大椭圆均分出生的半轴与局部抖动半径，单位 px。
+const BRAWL_SPAWN_RING_RX: float = 360.0
+const BRAWL_SPAWN_RING_RY: float = 210.0
+const BRAWL_SPAWN_JITTER_RADIUS: float = 55.0
+## 混战模式击杀镜头抖动振幅（px）与持续时间（秒）。
+const CAMERA_SHAKE_AMPLITUDE: float = 14.0
+const CAMERA_SHAKE_DURATION: float = 0.22
 
 ## AI 场地范围相对视口边缘的内收留白，单位 px。别让 AI 的目标点贴着墙。
 const AI_ARENA_MARGIN: float = 48.0
@@ -54,6 +67,8 @@ const AI_ARENA_MARGIN: float = 48.0
 @onready var respawn_timer_2: Timer = %RespawnTimer2
 @onready var respawn_time_information: Label = %RespawnTimeInformation
 @onready var back_ground: CanvasLayer = %BackGround
+@onready var information_layer: CanvasLayer = $Information
+@onready var score_bottom: MarginContainer = %ScoreBottom
 @onready var player_1_score: RichTextLabel = %Player1Score
 @onready var player_2_score: RichTextLabel = %Player2Score
 @onready var time_count: RichTextLabel = %TimeCount
@@ -79,6 +94,9 @@ var decision_log: AiDecisionLog = null
 var player_1_score_num: int = 0
 var player_2_score_num: int = 0
 var time_count_num: int = 0
+## 混战模式击杀计数（player_id -> kills）与对应的 HUD 标签。
+var _brawl_kills: Dictionary = {}
+var _brawl_kill_labels: Dictionary = {}
 
 # 每个玩家当前那次抖动动画的序号，用来作废过期的复位协程。
 # 下标 0 是 1P，1 是 2P。
@@ -120,11 +138,26 @@ func _on_mode_selected(opponent: int) -> void:
 	else:
 		match_rng.randomize()
 
-	if opponent == Opponent.AI:
-		decision_log = AiDecisionLog.new(match_rng.seed, "pure")
+	var is_brawl := (opponent == Opponent.AI_BRAWL)
+	score_bottom.visible = not is_brawl
+
+	# 播种后再按随机源把待机中的双方摆进各自的出生点，兼顾随机性与同 seed 可复现。
+	if is_instance_valid(player_1_instance):
+		player_1_instance.global_position = _spawn_position(1)
+	if is_instance_valid(player_2_instance):
+		player_2_instance.global_position = _spawn_position(2)
+
+	if opponent == Opponent.AI or opponent == Opponent.AI_VS_AI or is_brawl:
+		decision_log = AiDecisionLog.new(match_rng.seed, "brawl" if is_brawl else "pure")
 		# 玩家在 _ready 时就创建了（面板背后能看到他们在原地待机），那时对手还没选，
-		# 2P 先挂的是人类输入。选了 AI 就把输入源换掉：换源即可，实体不用重建。
+		# 先挂的是人类输入。选了 AI / 看海 / 混战就把对应玩家的输入源换掉：换源即可，实体不用重建。
+		if opponent == Opponent.AI_VS_AI or is_brawl:
+			_rebind_input_source(player_1_instance)
 		_rebind_input_source(player_2_instance)
+		if is_brawl:
+			_setup_brawl_kill_hud()
+			for extra_id in range(3, BRAWL_PLAYER_COUNT + 1):
+				add_player(extra_id)
 		_spawn_ai_debug_overlay()
 
 	time_component.start_timer()
@@ -152,15 +185,19 @@ func add_player(player_id: int) -> void:
 
 	if player_id == 1:
 		player_1_instance = instance
-	else:
+	elif player_id == 2:
 		player_2_instance = instance
 
 
-## 按玩家编号和本局对手造输入源。1P 永远是人类；
-## 2P 只有对手也是人类时才挂第二组键位，否则挂 AI（感知/决策/行动见 ai_input.gd）。
+## 按玩家编号和本局对手造输入源：
+## - HUMAN：1P、2P 都是人类
+## - AI：1P 人类，2P AI
+## - AI_VS_AI / AI_BRAWL：全部玩家都是 AI，无人工操控
 ## 创建和开局换源共用这一个入口，"谁该拿到哪种输入源"只在这里回答。
 func _make_input_source(player_id: int) -> InputSource:
-	if player_id == 1 or _opponent == Opponent.HUMAN:
+	var is_ai := (_opponent == Opponent.AI_VS_AI or _opponent == Opponent.AI_BRAWL) \
+			or (_opponent == Opponent.AI and player_id == 2)
+	if not is_ai:
 		var human_input := HumanInput.new()
 		human_input.player_id = player_id
 		return human_input
@@ -173,6 +210,8 @@ func _make_input_source(player_id: int) -> InputSource:
 	ai_input.arena = _arena_rect()
 	ai_input.rng = match_rng
 	ai_input.decision_log = decision_log
+	if _opponent == Opponent.AI_BRAWL:
+		ai_input.difficulty = AiDifficulty.make_brawl_persona(player_id)
 	return ai_input
 
 
@@ -240,9 +279,50 @@ func exit() -> void:
 	SceneLoader.change_to("res://Scene/UI/main_menu.tscn")
 
 
-## 玩家撞到东西：直接按击杀得分交给 _add_score 显示。
+## 玩家撞到东西：1v1 模式下加分显示；混战模式累加个人击杀计数并刷新底部多色 HUD。
 func _on_player_hit(player_id: int, _victim: Node2D) -> void:
+	if _opponent == Opponent.AI_BRAWL:
+		_add_brawl_kill(player_id)
+		return
 	_add_score(SCORE_HIT_PLAYER, player_id)
+
+
+## 构建混战模式简易击杀计数条（底部居中一排多色 P1:0 .. PN:0）。
+func _setup_brawl_kill_hud() -> void:
+	_brawl_kills.clear()
+	_brawl_kill_labels.clear()
+
+	var margin := MarginContainer.new()
+	margin.name = "BrawlKillHud"
+	margin.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 36)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	for id in range(1, BRAWL_PLAYER_COUNT + 1):
+		_brawl_kills[id] = 0
+		var label := Label.new()
+		label.text = "P%d: 0" % id
+		label.add_theme_font_size_override("font_size", 28)
+		label.add_theme_color_override("font_color", Player.team_color(id))
+		row.add_child(label)
+		_brawl_kill_labels[id] = label
+
+	information_layer.add_child(margin)
+
+
+func _add_brawl_kill(player_id: int) -> void:
+	var kills: int = _brawl_kills.get(player_id, 0) + 1
+	_brawl_kills[player_id] = kills
+	if _brawl_kill_labels.has(player_id):
+		var label: Label = _brawl_kill_labels[player_id]
+		if is_instance_valid(label):
+			label.text = "P%d: %d" % [player_id, kills]
 
 
 ## 加分并让分数抖一下。
@@ -306,8 +386,32 @@ func _play_kill_slowmo() -> void:
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 
 
-## 玩家死亡：播演出、显示倒计时、到点重生。
+## 混战模式击杀镜头抖动：短促衰减偏移 BackGround，不缩放、不慢放。
+func shake_camera() -> void:
+	if is_instance_valid(_die_effect_tween):
+		_die_effect_tween.kill()
+
+	back_ground.scale = Vector2.ONE
+	_die_effect_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	var steps: int = 5
+	var step_time := CAMERA_SHAKE_DURATION / float(steps + 1)
+	for i in range(steps):
+		var decay := 1.0 - float(i) / float(steps)
+		var amp := CAMERA_SHAKE_AMPLITUDE * decay
+		var offset := Vector2.from_angle(match_rng.randf_range(0.0, TAU)) * amp
+		_die_effect_tween.tween_property(back_ground, "offset", offset, step_time)
+	_die_effect_tween.tween_property(back_ground, "offset", Vector2.ZERO, step_time)
+
+
+## 玩家死亡：1v1 走推镜慢放与倒计时；混战模式走镜头抖动与各自独立定时重生。
 func _on_player_die(player_id: int, player_position: Vector2) -> void:
+	if _opponent == Opponent.AI_BRAWL:
+		shake_camera()
+		await get_tree().create_timer(BRAWL_RESPAWN_DELAY, true, true).timeout
+		if is_instance_valid(self):
+			add_player(player_id)
+		return
+
 	die_effect(player_position)
 	_play_kill_slowmo()
 
@@ -364,8 +468,27 @@ func _has_pause_menu() -> bool:
 	return false
 
 
-## 出生点：按视口比例算，不写死坐标。
+## 出生点：
+## - 1v1 模式：以左右 1/4、3/4 为圆心，在 SPAWN_RANDOM_RADIUS 圆内面积均匀随机采样；
+## - 混战模式：沿场地中心椭圆大环均分方位，并叠加局部圆内随机偏移，避免扎堆出生。
 func _spawn_position(player_id: int) -> Vector2:
 	var view := get_viewport_rect().size
-	var x_ratio := SPAWN_X_RATIO_1 if player_id == 1 else SPAWN_X_RATIO_2
-	return Vector2(view.x * x_ratio, view.y * 0.5)
+	var pos: Vector2
+	if _opponent == Opponent.AI_BRAWL:
+		var slot_angle := TAU * float(player_id - 1) / float(BRAWL_PLAYER_COUNT)
+		var ring_center := view * 0.5 + Vector2(
+				cos(slot_angle) * BRAWL_SPAWN_RING_RX,
+				sin(slot_angle) * BRAWL_SPAWN_RING_RY)
+		var jitter_angle := match_rng.randf_range(0.0, TAU)
+		var jitter_r := sqrt(match_rng.randf()) * BRAWL_SPAWN_JITTER_RADIUS
+		pos = ring_center + Vector2.from_angle(jitter_angle) * jitter_r
+	else:
+		var x_ratio := SPAWN_X_RATIO_1 if player_id == 1 else SPAWN_X_RATIO_2
+		var center := Vector2(view.x * x_ratio, view.y * 0.5)
+		var angle := match_rng.randf_range(0.0, TAU)
+		var radius := sqrt(match_rng.randf()) * SPAWN_RANDOM_RADIUS
+		pos = center + Vector2.from_angle(angle) * radius
+	var safe_rect := _arena_rect()
+	if safe_rect.size != Vector2.ZERO:
+		pos = pos.clamp(safe_rect.position, safe_rect.end)
+	return pos

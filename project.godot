@@ -23,6 +23,7 @@ config/icon="res://icon.svg"
 
 MusicPlayer="*res://Scene/UI/music_player.tscn"
 SceneLoader="*res://Scene/UI/scene_loader.gd"
+ForeGround="*res://Scene/UI/fore_ground.tscn"
 
 [display]
 

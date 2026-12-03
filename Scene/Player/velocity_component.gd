@@ -25,11 +25,13 @@ var velocity: Vector2 = Vector2.ZERO
 
 
 ## 把速度朝 direction * max_speed 逼近。
+## accel_scale / speed_scale 允许持有者在特殊状态（如冲刺冷却）下临时缩放机动性。
 ## delta 必须来自物理帧，调用点只在 _physics_process。
-func accelerate_in_direction(direction: Vector2, delta: float) -> void:
-	var desired_velocity := direction * max_speed
+func accelerate_in_direction(direction: Vector2, delta: float,
+		accel_scale: float = 1.0, speed_scale: float = 1.0) -> void:
+	var desired_velocity := direction * (max_speed * speed_scale)
 	# 用 1 - exp(-a*dt) 而不是固定系数：固定系数在 144Hz 下会明显更"滑"。
-	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration * delta))
+	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration * accel_scale * delta))
 
 
 ## 推进一帧位移。碰撞后的实际速度会回写到 velocity。

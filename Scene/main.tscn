@@ -1,9 +1,8 @@
-[gd_scene load_steps=17 format=3 uid="uid://dmusdxi7gpik6"]
+[gd_scene load_steps=16 format=3 uid="uid://dmusdxi7gpik6"]
 
 [ext_resource type="Script" uid="uid://c08gu36inmer8" path="res://Scene/main.gd" id="1_1uxxj"]
 [ext_resource type="PackedScene" uid="uid://c21lyvai7welo" path="res://Scene/UI/back_ground.tscn" id="1_4q8kg"]
 [ext_resource type="PackedScene" uid="uid://1ukxyy0pgbxw" path="res://Scene/Player/player.tscn" id="2_owr28"]
-[ext_resource type="PackedScene" uid="uid://c2f1f2dlrveog" path="res://Scene/UI/fore_ground.tscn" id="2_utnso"]
 [ext_resource type="PackedScene" uid="uid://dli8a0xf66wd8" path="res://Scene/UI/pause_menu.tscn" id="3_2d5jc"]
 [ext_resource type="Theme" uid="uid://dh8dblbdpjymt" path="res://Scene/UI/theme.tres" id="5_it001"]
 [ext_resource type="PackedScene" uid="uid://bqo5m5swcbnf8" path="res://Scene/UI/time_component.tscn" id="6_i5sv4"]
@@ -221,5 +220,3 @@ text = "0:00"
 fit_content = true
 scroll_active = false
 autowrap_mode = 0
-
-[node name="ForeGround" parent="." instance=ExtResource("2_utnso")]

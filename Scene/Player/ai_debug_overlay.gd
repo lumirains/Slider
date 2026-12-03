@@ -27,9 +27,11 @@ const FONT_SIZE: int = 18
 ## 标记圈的半径，单位 px。
 const MARK_RADIUS: float = 10.0
 
-## 导航目标点：黄。预测接触点：红。半透明细线连到自身。
-const TARGET_COLOR := Color(1.0, 0.85, 0.2, 0.9)
-const CONTACT_COLOR := Color(1.0, 0.3, 0.25, 0.9)
+## 导航目标点与预测接触点颜色（P1 冷色系，P2 暖色系，便于 AI vs AI 区分）。
+const TARGET_COLOR_P1 := Color(0.25, 0.9, 1.0, 0.9)
+const CONTACT_COLOR_P1 := Color(0.75, 0.4, 1.0, 0.9)
+const TARGET_COLOR_P2 := Color(1.0, 0.85, 0.2, 0.9)
+const CONTACT_COLOR_P2 := Color(1.0, 0.3, 0.25, 0.9)
 const TEXT_COLOR := Color(1.0, 1.0, 1.0, 0.85)
 const LINE_COLOR := Color(1.0, 1.0, 1.0, 0.15)
 
@@ -57,40 +59,59 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	var player := _find_ai_player()
-	if player == null:
+	var ai_players := _find_ai_players()
+	if ai_players.is_empty():
 		draw_string(_font, LABEL_POSITION, "AI: 场上没有 AI 输入源",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, TEXT_COLOR)
 		return
 
-	var ai_input := player.input_source as AiInput
-	draw_string(_font, LABEL_POSITION, "AI: %s" % ai_input.debug_state_name(),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, TEXT_COLOR)
+	var line_index := 0
+	for player in ai_players:
+		var ai_input := player.input_source as AiInput
+		var label_pos := LABEL_POSITION + Vector2(0, line_index * (FONT_SIZE + 8))
+		draw_string(_font, label_pos, "P%d AI: %s" % [player.player_id, ai_input.debug_state_name()],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, TEXT_COLOR)
+		line_index += 1
 
-	var self_position := player.global_position
-	var target := ai_input.debug_target_point()
-	var contact := ai_input.debug_contact_point()
+		if not ai_input.debug_has_points():
+			continue
 
-	# 导航目标点：黄色十字圈。
-	draw_line(self_position, target, LINE_COLOR, 1.0)
-	draw_line(target + Vector2(-MARK_RADIUS, 0), target + Vector2(MARK_RADIUS, 0), TARGET_COLOR, 1.5)
-	draw_line(target + Vector2(0, -MARK_RADIUS), target + Vector2(0, MARK_RADIUS), TARGET_COLOR, 1.5)
-	draw_arc(target, MARK_RADIUS, 0.0, TAU, 24, TARGET_COLOR, 1.5, true)
+		var target_color := _target_color_for(player.player_id)
+		var contact_color := target_color.lerp(Color.WHITE, 0.35)
+		var self_position := player.global_position
+		var target := ai_input.debug_target_point()
+		var contact := ai_input.debug_contact_point()
 
-	# 预测接触点（对手预计所在位置）：红色实心点 + 圈，红细线连到自身。
-	draw_line(self_position, contact, CONTACT_COLOR * Color(1, 1, 1, 0.35), 1.0)
-	draw_arc(contact, MARK_RADIUS, 0.0, TAU, 24, CONTACT_COLOR, 1.5, true)
-	draw_circle(contact, 3.0, CONTACT_COLOR)
+		# 导航目标点：十字圈。
+		draw_line(self_position, target, LINE_COLOR, 1.0)
+		draw_line(target + Vector2(-MARK_RADIUS, 0), target + Vector2(MARK_RADIUS, 0), target_color, 1.5)
+		draw_line(target + Vector2(0, -MARK_RADIUS), target + Vector2(0, MARK_RADIUS), target_color, 1.5)
+		draw_arc(target, MARK_RADIUS, 0.0, TAU, 24, target_color, 1.5, true)
+
+		# 预测接触点（对手预计所在位置）：实心点 + 圈，半透明细线连到自身。
+		draw_line(self_position, contact, contact_color * Color(1, 1, 1, 0.35), 1.0)
+		draw_arc(contact, MARK_RADIUS, 0.0, TAU, 24, contact_color, 1.5, true)
+		draw_circle(contact, 3.0, contact_color)
 
 
-## 场上由 AI 驱动的那名玩家。输入源随复活重建，每次现查，
+## 为任意编号的 AI 分配调试颜色（1P/2P 保持原配色，3P+ 按色相均匀区分）。
+func _target_color_for(player_id: int) -> Color:
+	if player_id == 1:
+		return TARGET_COLOR_P1
+	if player_id == 2:
+		return TARGET_COLOR_P2
+	return Color.from_hsv(fmod(float(player_id - 2) * 0.27, 1.0), 0.85, 1.0, 0.9)
+
+
+## 场上全部由 AI 驱动的玩家。输入源随复活重建，每次现查，
 ## 不缓存节点引用（复活会换新节点，缓存的会指到旧尸体）。
-func _find_ai_player() -> Player:
+func _find_ai_players() -> Array[Player]:
+	var result: Array[Player] = []
 	if players_container == null:
-		return null
+		return result
 
 	for child in players_container.get_children():
 		if child is Player and child.input_source is AiInput:
-			return child
+			result.append(child)
 
-	return null
+	return result

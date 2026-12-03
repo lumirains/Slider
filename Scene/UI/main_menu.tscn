@@ -1,11 +1,10 @@
-[gd_scene load_steps=9 format=3 uid="uid://b6qvxo6i2s1bs"]
+[gd_scene load_steps=8 format=3 uid="uid://b6qvxo6i2s1bs"]
 
 [ext_resource type="Shader" uid="uid://cpam8dlvxiucc" path="res://assets/Shader/in_game_background.gdshader" id="1_amnof"]
 [ext_resource type="Script" uid="uid://byixqokba84rt" path="res://Scene/UI/main_menu.gd" id="1_vnkbl"]
 [ext_resource type="PackedScene" uid="uid://ctpcriqlcgahx" path="res://Scene/UI/option_menu.tscn" id="2_cr4ye"]
 [ext_resource type="Shader" uid="uid://b8b1iy6bok0uj" path="res://assets/Shader/scan_line.gdshader" id="2_i033e"]
 [ext_resource type="Theme" uid="uid://dh8dblbdpjymt" path="res://Scene/UI/theme.tres" id="3_vwslk"]
-[ext_resource type="PackedScene" uid="uid://c2f1f2dlrveog" path="res://Scene/UI/fore_ground.tscn" id="3_yfhqq"]
 
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_m7h04"]
@@ -111,5 +110,3 @@ unique_name_in_owner = true
 layout_mode = 2
 theme = ExtResource("3_vwslk")
 text = "Quit"
-
-[node name="ForeGround" parent="." instance=ExtResource("3_yfhqq")]

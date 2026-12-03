@@ -107,8 +107,6 @@ func _process(_delta: float) -> bool:
 		_start_next_game()
 		return false
 
-	_ensure_p1_is_ai()
-
 	var tick := int(Engine.get_physics_frames()) - _game_start_tick
 	var winner := _judge_winner()
 	if winner == "" and tick < GAME_TICK_LIMIT:
@@ -155,51 +153,13 @@ func _start_next_game() -> void:
 	root.add_child(_main)
 	# _ready 已跑完：两名玩家带着默认人类输入在待机，ModeChoose 把树暂停了。
 
-	# 直接调 main 的开局入口（ModeChoose 的开始按钮最终也是走到它），
-	# 跳过的只有过场遮罩。它负责：播种、建决策日志、2P 换 AI 源、启动计时。
-	_main._on_mode_selected(Opponent.AI)
+	# 直接调 main 的开局入口，使用原生 AI vs AI（看海模式）：
+	# 1P 与 2P（含复活重建）均由 main 自动装配 AiInput，跳过过场遮罩即可。
+	_main._on_mode_selected(Opponent.AI_VS_AI)
 	_main.mode_choose.free()
 	paused = false
 
-	# 1P 的输入源换成 AI。main 只给 2P 换（1P 永远是人类）。
-	_replace_p1_input_with_ai()
-
 	_game_start_tick = int(Engine.get_physics_frames())
-
-
-## 给 1P 造一个 AI 输入源并换上。注入清单与 main._make_input_source 一致
-## （随机源与决策日志都来自 main 持有的那一份），旧源一并释放，
-## 同 main._rebind_input_source 的做法。复活路径每帧兜底见 _ensure_p1_is_ai。
-func _replace_p1_input_with_ai() -> void:
-	var player = _main.player_1_instance
-	# 死亡到复活的窗口里 player_1_instance 指着已释放的尸体节点，等复活。
-	if player == null or not is_instance_valid(player):
-		return
-	if player.input_source is AiInput:
-		return
-
-	var p1_ai := AiInput.new()
-	p1_ai.players_container = _main.players
-	p1_ai.arena = _main._arena_rect()
-	p1_ai.rng = _main.match_rng
-	p1_ai.decision_log = _main.decision_log
-
-	var old_input_source: InputSource = player.input_source
-	player.input_source = p1_ai
-	player.add_child(p1_ai)
-	if old_input_source != null:
-		old_input_source.queue_free()
-
-
-## 每帧兜底：1P 复活走 main.add_player，那里给 1P 的永远是 HumanInput
-## （真实对局 1P 就该是人类，这是 main 的正确行为）。本 runner 是 AI vs AI，
-## 发现 1P 换回了人类输入源（即刚复活）就立刻换回 AI——复活发生在物理步里，
-## 这里在同一个渲染帧内换完，1P 不会有一帧真的被人类输入源（零方向）驱动。
-func _ensure_p1_is_ai() -> void:
-	if _main == null:
-		return
-
-	_replace_p1_input_with_ai()
 
 
 ## 读比分判胜负。分数只由 main 算（本项目的既定约定），这里只读结果：

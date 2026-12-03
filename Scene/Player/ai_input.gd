@@ -26,11 +26,11 @@
 class_name AiInput
 extends InputSource
 
-## 感知与决策的节拍：每 6 个物理帧一次（60Hz 下约 0.1 秒）。
-const PERCEPTION_INTERVAL_FRAMES: int = 6
+## 感知与决策的节拍：每 3 个物理帧一次（60Hz 下约 0.05 秒），兼顾性能与大惯性 Steering 精度。
+const PERCEPTION_INTERVAL_FRAMES: int = 3
 ## 快照缓冲上限。决策每拍只回看"延迟秒数"之前的快照，
-## 20 份（2 秒）远超最大反应延迟，足够了。
-const SNAPSHOT_BUFFER_LIMIT: int = 20
+## 40 份（2 秒）远超最大反应延迟，足够了。
+const SNAPSHOT_BUFFER_LIMIT: int = 40
 
 ## 全部玩家所在的容器，由 main 注入。对手 = 里面另一个 Player。
 var players_container: Node2D
@@ -38,8 +38,6 @@ var players_container: Node2D
 var enemies_container: Node2D = null
 ## 场地范围（世界坐标，已内收留白），由 main 注入。
 var arena: Rect2 = Rect2()
-## 是否启用拾取物分支，由外部按需注入；纯 1v1 默认 false。
-var is_timed_mode: bool = false
 ## 本局共用随机源，由 main 注入并播种（同 seed 同结果，ROADMAP 第 4 节）。
 ## 不经 main 的用法（tests/ai_smoke.gd）不注入：决策用 AiBrain 自建的
 ## 随机种子，行为与以前一致。
@@ -49,9 +47,12 @@ var decision_log: AiDecisionLog = null
 
 ## 难度参数组，默认中等（见 AiDifficulty）。要换难度换这个实例。
 @export var difficulty: AiDifficulty = AiDifficulty.new()
+## 可插拔大脑实现（默认 RuleBrain）。外部可在 add_child 前注入任意 AiBrainBase 子类。
+var brain: AiBrainBase = null
 
 var _perception := AiPerception.new()
-var _brain := AiBrain.new()
+var _last_action := AiAction.new()
+var _dash_pending: bool = false
 ## 快照缓冲，按 time 从旧到新排列。反应延迟靠回放实现。
 var _snapshots: Array[AiSnapshot] = []
 ## AI 自己的时间轴：只累加物理帧 delta，暂停时不走，
@@ -72,14 +73,13 @@ func _ready() -> void:
 	_owner_player = owner_player
 
 	_perception.set_up(owner_player, players_container, enemies_container)
-	_brain.arena = arena
-	_brain.is_timed_mode = is_timed_mode
-	if rng != null:
-		_brain.rng = rng
-	# _brain.difficulty 保持默认（中等）；要换难度在注入时改 AiInput.difficulty。
-	if difficulty != null:
-		_brain.difficulty = difficulty
-	_brain.state_changed.connect(_on_brain_state_changed)
+	if brain == null:
+		brain = RuleBrain.new()
+	brain.reset(arena, rng, difficulty)
+	brain.state_changed.connect(_on_brain_state_changed)
+	# 初始感知相位错开（0 ~ N-1 帧），打破 AI vs AI 同帧起跳导致的对称锁相；
+	# 使用 brain.rng（由 match_rng 注入），保持同 seed 完全可复现。
+	_frames_until_refresh = brain.rng.randi_range(0, PERCEPTION_INTERVAL_FRAMES - 1)
 
 
 func _physics_process(delta: float) -> void:
@@ -96,28 +96,31 @@ func _physics_process(delta: float) -> void:
 	_snapshots.append(_perception.build_snapshot(_ai_time))
 	_trim_snapshots()
 
-	_brain.update(_snapshot_after_reaction_delay(), _ai_time - _last_brain_update_time)
+	var action := brain.decide(_snapshot_after_reaction_delay(), _ai_time - _last_brain_update_time)
+	_last_action = action if action != null else AiAction.new()
+	if _last_action.wants_dash:
+		_dash_pending = true
 	_last_brain_update_time = _ai_time
 
 
 ## InputSource 契约：回答"想去哪"。方向由决策在上一个感知拍算好，这里直读。
 func get_movement_direction() -> Vector2:
-	return _brain.get_desired_direction()
+	return _last_action.move_direction
 
 
 ## InputSource 契约：回答"这一帧想不想冲刺"。一次性回答，取走即清零。
 func wants_dash() -> bool:
-	return _brain.take_dash_request()
+	var wants := _dash_pending
+	_dash_pending = false
+	return wants
 
 
-## 决策日志：状态切换原样转交，枚举值在这里换成可读的状态名。
-## 时间戳用决策自带的 AI 时间轴（_elapsed_time），与本源的 _ai_time 同源。
-func _on_brain_state_changed(from_state: int, to_state: int, at_time: float) -> void:
+## 决策日志：状态切换原样转交。
+func _on_brain_state_changed(from_label: String, to_label: String, at_time: float) -> void:
 	if decision_log == null:
 		return
 
-	decision_log.append(_owner_player.player_id,
-			AiBrain.STATE_NAMES[from_state], AiBrain.STATE_NAMES[to_state], at_time)
+	decision_log.append(_owner_player.player_id, from_label, to_label, at_time)
 
 
 ## 环境引用齐了才开始感知。玩家被死亡流程释放时输入源会跟着散，
@@ -150,17 +153,22 @@ func _trim_snapshots() -> void:
 
 ## 决策当前所处的状态名。
 func debug_state_name() -> String:
-	return _brain.get_state_name()
+	return _last_action.state_label
+
+
+## 当前大脑是否提供导航目标点与预测接触点。
+func debug_has_points() -> bool:
+	return _last_action.has_debug_points
 
 
 ## 当前导航目标点。
 func debug_target_point() -> Vector2:
-	return _brain.get_target_point()
+	return _last_action.target_point
 
 
 ## 预测接触点（对手预计所在位置）。
 func debug_contact_point() -> Vector2:
-	return _brain.get_contact_point()
+	return _last_action.contact_point
 
 
 ## 最新一份感知快照（可能比决策正在吃的"延迟快照"新一拍）。

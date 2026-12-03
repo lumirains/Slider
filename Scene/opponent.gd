@@ -13,4 +13,8 @@ enum {
 	HUMAN,
 	## AI 对手：2P 由 AI 输入源操控（见 ai_input.gd）。
 	AI,
+	## 看海模式（AI vs AI）：1P 与 2P 均由 AI 操控，无人工输入。
+	AI_VS_AI,
+	## 多 AI 混战模式：多只不同配色 AI 同屏大乱斗，无人工输入。
+	AI_BRAWL,
 }

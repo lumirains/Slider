@@ -27,6 +27,12 @@ const HEAD_ORBIT_RADIUS: float = 32.0
 const DASH_BOOST_DURATION: float = 0.12
 ## 冲刺收尾阶段的时长，单位秒。
 const DASH_RECOVER_DURATION: float = 0.08
+## 冲刺结束后进入冷却的时长，单位秒。期间无法再次冲刺，且转向与加速变慢。
+const DASH_COOLDOWN_DURATION: float = 1.4
+## 冲刺冷却期间的加速度倍率（直接决定转向与提速敏捷度）。
+const DASH_COOLDOWN_ACCEL_SCALE: float = 0.50
+## 冲刺冷却期间的常规极速倍率。
+const DASH_COOLDOWN_SPEED_SCALE: float = 0.80
 
 ## 冲刺瞬间的速度倍率（相对 max_speed）。
 const DASH_BOOST_SCALE: float = 2.0
@@ -40,6 +46,13 @@ const HEAD_MATERIAL_1 := preload("res://Scene/Player/head1.tres")
 const HEAD_MATERIAL_2 := preload("res://Scene/Player/head2.tres")
 const HIT_MATERIAL_1 := preload("res://Scene/Player/hit1.tres")
 const HIT_MATERIAL_2 := preload("res://Scene/Player/hit2.tres")
+## 额外队伍（3P+）的霓虹配色表：金黄、翠绿、霓虹紫、亮橙。
+const EXTRA_TEAM_COLORS: Array[Color] = [
+	Color(1.0, 0.82, 0.15, 1.0),
+	Color(0.18, 0.95, 0.48, 1.0),
+	Color(0.78, 0.28, 1.0, 1.0),
+	Color(1.0, 0.45, 0.12, 1.0),
+]
 
 ## 玩家编号：1 为 1P，2 为 2P。它决定三件事：用哪套材质、出生在左边还是右边、
 ## 信号里上报给 Main 的身份。读哪一组输入动作这件事归注入的输入源
@@ -64,6 +77,8 @@ signal hit_landed(player_id: int, victim: Node2D)
 
 var _is_dashing: bool = false
 var _is_dead: bool = false
+## 冲刺剩余冷却时间（秒），走物理帧递减以保证同 seed 确定性。
+var _dash_cooldown_left: float = 0.0
 
 # 最后一次真正移动的方向。冲刺取方向时如果速度为零、也没按方向键，就用它，
 # 否则"站着按冲刺"会静默失败。初值朝上，与头部初始朝向一致。
@@ -73,6 +88,7 @@ var _last_facing: Vector2 = Vector2.UP
 func _ready() -> void:
 	assert(input_source != null, "Player 没有输入源：由 main.gd 的 add_player 注入（见 InputSource 契约）")
 	_apply_team_materials()
+	_update_combat_visuals()
 
 	inspector.hit.connect(_on_inspector_hit)
 
@@ -81,9 +97,12 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 
+	if _dash_cooldown_left > 0.0 and not _is_dashing:
+		_dash_cooldown_left = maxf(_dash_cooldown_left - delta, 0.0)
+
 	# 冲刺判定轮询输入契约。wants_dash() 是一次性回答，而且必须放在
-	# 下面的提前返回之前问——否则冲刺期间按下的那一下不会被消费，
-	# 会憋到冲刺结束后突然冒出来一次迟到的冲刺。
+	# 下面的提前返回之前问——否则冲刺或冷却期间按下的那一下不会被消费，
+	# 会憋到结束后突然冒出来一次迟到的冲刺。
 	if input_source.wants_dash():
 		dash(_dash_direction())
 
@@ -93,11 +112,17 @@ func _physics_process(delta: float) -> void:
 	if _is_dashing:
 		velocity_component.move(self)
 		_update_head_transform()
+		_update_combat_visuals()
 		return
 
-	velocity_component.accelerate_in_direction(input_source.get_movement_direction(), delta)
+	var in_cooldown := _dash_cooldown_left > 0.0
+	var accel_scale := DASH_COOLDOWN_ACCEL_SCALE if in_cooldown else 1.0
+	var speed_scale := DASH_COOLDOWN_SPEED_SCALE if in_cooldown else 1.0
+	velocity_component.accelerate_in_direction(
+			input_source.get_movement_direction(), delta, accel_scale, speed_scale)
 	velocity_component.move(self)
 	_update_head_transform()
+	_update_combat_visuals()
 
 	# 记录朝向。加一个下限是为了忽略刹停时的残余微小速度，
 	# 否则松手瞬间的方向抖动会被记下来。
@@ -129,7 +154,7 @@ func _dash_direction() -> Vector2:
 ## 沿 direction 冲刺：先提到 2 倍速保持 0.12 秒，再降到 0.2 倍速保持 0.08 秒。
 ## 这里直接改写组件里的 velocity，所以组件本身不需要知道"冲刺"这个概念。
 func dash(direction: Vector2) -> void:
-	if _is_dashing or _is_dead:
+	if _is_dashing or _is_dead or _dash_cooldown_left > 0.0:
 		return
 
 	_is_dashing = true
@@ -152,6 +177,7 @@ func dash(direction: Vector2) -> void:
 		return
 
 	_is_dashing = false
+	_dash_cooldown_left = DASH_COOLDOWN_DURATION
 
 
 ## 播放一次受击粒子。粒子是 one_shot，restart() 会从头再放一次。
@@ -163,6 +189,39 @@ func show_hit() -> void:
 ## 尸体在复活前的那零点几秒还挂在树上，但已经不该被当作目标。
 func is_dead() -> bool:
 	return _is_dead
+
+
+## 船头当前是否具备击杀判定：仅冲刺期间才能完成击杀。
+func is_lethal() -> bool:
+	return not _is_dead and _is_dashing
+
+
+## 冲刺剩余冷却秒数（0.0 表示冲刺就绪且机动未受惩罚）。
+func get_dash_cooldown_left() -> float:
+	return _dash_cooldown_left
+
+
+## 通过 GPU 粒子密度（amount_ratio）与流速（speed_scale）表现战斗状态，保持原有霓虹纯色：
+## - 船身（Body）：冲刺冷却期间粒子变少、变慢，随冷却进度回升，就绪瞬间恢复满喷发；
+## - 船头（Head）：冲刺致命期满载高速喷射；冷却期稀疏缓慢；平时保持蓄势状态。
+func _update_combat_visuals() -> void:
+	if _dash_cooldown_left > 0.0:
+		var progress := 1.0 - clampf(_dash_cooldown_left / DASH_COOLDOWN_DURATION, 0.0, 1.0)
+		body.amount_ratio = lerpf(0.25, 0.85, progress)
+		body.speed_scale = lerpf(0.35, 0.85, progress)
+	else:
+		body.amount_ratio = 1.0
+		body.speed_scale = 1.0
+
+	if _is_dashing:
+		head.amount_ratio = 1.0
+		head.speed_scale = 2.2
+	elif _dash_cooldown_left > 0.0:
+		head.amount_ratio = 0.22
+		head.speed_scale = 0.35
+	else:
+		head.amount_ratio = 0.75
+		head.speed_scale = 1.0
 
 
 ## 进入死亡流程。幂等：重复调用只触发一次 player_die。
@@ -189,22 +248,72 @@ func die() -> void:
 		queue_free()
 
 
-## 按队伍挂上对应颜色的粒子材质。1P 红，2P 青。
+## 按队伍挂上对应颜色的粒子材质。1P 红，2P 青，3P+ 按高饱和霓虹色表自动生成。
 func _apply_team_materials() -> void:
 	if player_id == 1:
 		body.process_material = BODY_MATERIAL_1
 		head.process_material = HEAD_MATERIAL_1
 		hit.process_material = HIT_MATERIAL_1
-	else:
+	elif player_id == 2:
 		body.process_material = BODY_MATERIAL_2
 		head.process_material = HEAD_MATERIAL_2
 		hit.process_material = HIT_MATERIAL_2
+	else:
+		var team_color := _extra_team_color(player_id)
+		body.process_material = _make_tinted_body_material(team_color)
+		head.process_material = _make_tinted_head_material(team_color)
+		hit.process_material = _make_tinted_hit_material(team_color)
+
+
+## 按玩家编号返回队伍主色（1P 红、2P 青、3P+ 霓虹色表），供粒子与混战 HUD 共用。
+static func team_color(id: int) -> Color:
+	if id == 1:
+		return Color(1.0, 0.18, 0.196, 1.0)
+	if id == 2:
+		return Color(0.0, 0.62, 0.737, 1.0)
+	var idx := id - 3
+	if idx >= 0 and idx < EXTRA_TEAM_COLORS.size():
+		return EXTRA_TEAM_COLORS[idx]
+	return Color.from_hsv(fmod(float(id) * 0.61803398875, 1.0), 0.85, 1.0)
+
+
+func _extra_team_color(id: int) -> Color:
+	return Player.team_color(id)
+
+
+func _make_tinted_body_material(team_color: Color) -> ParticleProcessMaterial:
+	var mat := BODY_MATERIAL_1.duplicate() as ParticleProcessMaterial
+	mat.color = team_color
+	mat.hue_variation_min = -0.06
+	mat.hue_variation_max = 0.06
+	return mat
+
+
+func _make_tinted_head_material(team_color: Color) -> ParticleProcessMaterial:
+	var mat := HEAD_MATERIAL_1.duplicate() as ParticleProcessMaterial
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 0.85])
+	grad.colors = PackedColorArray([
+		team_color.lerp(Color.WHITE, 0.45),
+		team_color,
+		team_color.darkened(0.25),
+	])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = grad
+	mat.color_ramp = ramp
+	return mat
+
+
+func _make_tinted_hit_material(team_color: Color) -> ParticleProcessMaterial:
+	var mat := HIT_MATERIAL_1.duplicate() as ParticleProcessMaterial
+	mat.color = team_color
+	return mat
 
 
 ## 头部判定区撞到东西：自己闪一下，上报给 Main 算分，然后让对方死。
 ## 谁死由被撞的对象自己决定（敌人和玩家都实现了 die）。
 func _on_inspector_hit(victim: Node2D) -> void:
-	if _is_dead:
+	if _is_dead or victim == self or not is_lethal():
 		return
 
 	show_hit()

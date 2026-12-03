@@ -31,8 +31,12 @@ var self_facing: Vector2 = Vector2.UP
 ## 自身极速，单位 px/s。决策用它估算"我多久能到"。
 var self_max_speed: float = 0.0
 var self_is_dead: bool = false
+## 自身冲刺剩余冷却秒数（0.0 表示冲刺就绪且机动未受惩罚）。
+var self_dash_cooldown: float = 0.0
+## 自身船头当前是否具备击杀判定（仅冲刺期间为 true）。
+var self_is_lethal: bool = false
 
-# —— 对手：受视野限制 ——
+# —— 对手：上帝视角全图感知 ——
 
 ## 这拍是否真的看见对手。false 时下面是记忆值，不是实时值。
 var opponent_seen: bool = false
@@ -43,6 +47,10 @@ var opponent_position: Vector2 = Vector2.ZERO
 ## 看见时是实时速度，没看见时恒为零（记忆里的人不会动）。
 var opponent_velocity: Vector2 = Vector2.ZERO
 var opponent_facing: Vector2 = Vector2.UP
+## 对手冲刺剩余冷却秒数（0.0 表示对手冲刺就绪）。
+var opponent_dash_cooldown: float = 0.0
+## 对手船头当前是否具备击杀判定（仅冲刺期间为 true）。
+var opponent_is_lethal: bool = false
 ## 自己是否处于对手冲刺路径上（对手顶头高速瞄着我，或贴脸朝向我）。
 ## 只在看见对手时才可能为 true——这是 AI 会被背后偷袭的原因。
 var in_opponent_dash_path: bool = false

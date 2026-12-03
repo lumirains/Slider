@@ -28,6 +28,7 @@ shader_parameter/vignette_intensity = 0.32
 shader_parameter/vignette_opacity = 0.36
 
 [node name="ForeGround" type="CanvasLayer"]
+process_mode = 3
 layer = 5
 
 [node name="CRTMoniter" type="ColorRect" parent="."]

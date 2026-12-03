@@ -70,3 +70,47 @@ static func make_hard() -> AiDifficulty:
 	difficulty.dash_trigger_distance = 320.0
 	difficulty.aggression = 0.8
 	return difficulty
+
+
+## 性格 1（激进抢攻 Rusher）：高进攻、远距果断出剑、少骗招，负责主动开团搅局。
+static func make_rusher() -> AiDifficulty:
+	var difficulty := AiDifficulty.new()
+	difficulty.reaction_delay = 0.14
+	difficulty.aim_error_degrees = 5.5
+	difficulty.lead_scale = 0.85
+	difficulty.dash_trigger_distance = 300.0
+	difficulty.aggression = 0.88
+	return difficulty
+
+
+## 性格 2（稳健反打 Counter）：低进攻、高骗招概率、偏好绕侧诱骗对手交冲刺后反杀。
+static func make_counter() -> AiDifficulty:
+	var difficulty := AiDifficulty.new()
+	difficulty.reaction_delay = 0.14
+	difficulty.aim_error_degrees = 4.0
+	difficulty.lead_scale = 0.9
+	difficulty.dash_trigger_distance = 245.0
+	difficulty.aggression = 0.2
+	return difficulty
+
+
+## 性格 3（游击收割 Skirmisher）：均衡进攻、高提前量精度，擅长外围游走抓冷却虚弱目标。
+static func make_skirmisher() -> AiDifficulty:
+	var difficulty := AiDifficulty.new()
+	difficulty.reaction_delay = 0.16
+	difficulty.aim_error_degrees = 3.5
+	difficulty.lead_scale = 1.0
+	difficulty.dash_trigger_distance = 270.0
+	difficulty.aggression = 0.5
+	return difficulty
+
+
+## 多 AI 混战按编号轮流分配三种性格（1/4 激进、2/5 反打、3/6 游击）。
+static func make_brawl_persona(player_id: int) -> AiDifficulty:
+	match (player_id - 1) % 3:
+		0:
+			return make_rusher()
+		1:
+			return make_counter()
+		_:
+			return make_skirmisher()

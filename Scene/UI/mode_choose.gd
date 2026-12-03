@@ -19,6 +19,8 @@ signal mode_selected(opponent: int)
 @onready var information: Label = %Information
 @onready var human_opponent: Button = %HumanOpponent
 @onready var ai_opponent: Button = %AIOpponent
+@onready var ai_vs_ai: Button = %AIVsAI
+@onready var ai_brawl: Button = %AIBrawl
 @onready var start: Button = %Start
 
 ## 默认人类对手——等价于双人本地对战。
@@ -32,6 +34,8 @@ func _ready() -> void:
 
 	human_opponent.pressed.connect(_on_human_opponent_pressed)
 	ai_opponent.pressed.connect(_on_ai_opponent_pressed)
+	ai_vs_ai.pressed.connect(_on_ai_vs_ai_pressed)
+	ai_brawl.pressed.connect(_on_ai_brawl_pressed)
 	start.pressed.connect(_on_start_pressed)
 
 
@@ -43,6 +47,16 @@ func _on_human_opponent_pressed() -> void:
 func _on_ai_opponent_pressed() -> void:
 	information.text = "AI opponent selected"
 	_selected_opponent = Opponent.AI
+
+
+func _on_ai_vs_ai_pressed() -> void:
+	information.text = "AI vs AI selected"
+	_selected_opponent = Opponent.AI_VS_AI
+
+
+func _on_ai_brawl_pressed() -> void:
+	information.text = "AI Brawl (6) selected"
+	_selected_opponent = Opponent.AI_BRAWL
 
 
 func _on_start_pressed() -> void:
