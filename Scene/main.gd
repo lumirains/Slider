@@ -67,7 +67,6 @@ const AI_ARENA_MARGIN: float = 48.0
 @onready var respawn_timer_2: Timer = %RespawnTimer2
 @onready var respawn_time_information: Label = %RespawnTimeInformation
 @onready var back_ground: CanvasLayer = %BackGround
-@onready var information_layer: CanvasLayer = $Information
 @onready var score_bottom: MarginContainer = %ScoreBottom
 @onready var player_1_score: RichTextLabel = %Player1Score
 @onready var player_2_score: RichTextLabel = %Player2Score
@@ -94,9 +93,8 @@ var decision_log: AiDecisionLog = null
 var player_1_score_num: int = 0
 var player_2_score_num: int = 0
 var time_count_num: int = 0
-## 混战模式击杀计数（player_id -> kills）与对应的 HUD 标签。
+## 混战模式击杀计数（player_id -> kills），由 F3 调试视图直接读取显示。
 var _brawl_kills: Dictionary = {}
-var _brawl_kill_labels: Dictionary = {}
 
 # 每个玩家当前那次抖动动画的序号，用来作废过期的复位协程。
 # 下标 0 是 1P，1 是 2P。
@@ -155,7 +153,9 @@ func _on_mode_selected(opponent: int) -> void:
 			_rebind_input_source(player_1_instance)
 		_rebind_input_source(player_2_instance)
 		if is_brawl:
-			_setup_brawl_kill_hud()
+			_brawl_kills.clear()
+			for id in range(1, BRAWL_PLAYER_COUNT + 1):
+				_brawl_kills[id] = 0
 			for extra_id in range(3, BRAWL_PLAYER_COUNT + 1):
 				add_player(extra_id)
 		_spawn_ai_debug_overlay()
@@ -229,6 +229,7 @@ func _spawn_ai_debug_overlay() -> void:
 
 	var overlay := AiDebugOverlay.new()
 	overlay.players_container = players
+	overlay.kill_counts = _brawl_kills
 	back_ground.add_child(overlay)
 
 
@@ -279,50 +280,12 @@ func exit() -> void:
 	SceneLoader.change_to("res://Scene/UI/main_menu.tscn")
 
 
-## 玩家撞到东西：1v1 模式下加分显示；混战模式累加个人击杀计数并刷新底部多色 HUD。
+## 玩家撞到东西：1v1 模式下加分显示；混战模式累加个人击杀计数（F3 调试视图显示）。
 func _on_player_hit(player_id: int, _victim: Node2D) -> void:
 	if _opponent == Opponent.AI_BRAWL:
-		_add_brawl_kill(player_id)
+		_brawl_kills[player_id] = _brawl_kills.get(player_id, 0) + 1
 		return
 	_add_score(SCORE_HIT_PLAYER, player_id)
-
-
-## 构建混战模式简易击杀计数条（底部居中一排多色 P1:0 .. PN:0）。
-func _setup_brawl_kill_hud() -> void:
-	_brawl_kills.clear()
-	_brawl_kill_labels.clear()
-
-	var margin := MarginContainer.new()
-	margin.name = "BrawlKillHud"
-	margin.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	margin.add_theme_constant_override("margin_bottom", 24)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 36)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(row)
-
-	for id in range(1, BRAWL_PLAYER_COUNT + 1):
-		_brawl_kills[id] = 0
-		var label := Label.new()
-		label.text = "P%d: 0" % id
-		label.add_theme_font_size_override("font_size", 28)
-		label.add_theme_color_override("font_color", Player.team_color(id))
-		row.add_child(label)
-		_brawl_kill_labels[id] = label
-
-	information_layer.add_child(margin)
-
-
-func _add_brawl_kill(player_id: int) -> void:
-	var kills: int = _brawl_kills.get(player_id, 0) + 1
-	_brawl_kills[player_id] = kills
-	if _brawl_kill_labels.has(player_id):
-		var label: Label = _brawl_kill_labels[player_id]
-		if is_instance_valid(label):
-			label.text = "P%d: %d" % [player_id, kills]
 
 
 ## 加分并让分数抖一下。

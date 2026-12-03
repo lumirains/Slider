@@ -74,6 +74,8 @@ const DWELL_JITTER_MAX: float = 0.18
 ## 出剑距离浮动系数范围：每次冲刺后重掷，避免双方总在完全相同的像素距离同时按冲刺。
 const DASH_RANGE_FACTOR_MIN: float = 0.78
 const DASH_RANGE_FACTOR_MAX: float = 1.15
+## 微弱向心游荡牵引强度：偏离场地中心越远拉力越明显（非 CHARGE 期间生效），减少贴墙打转。
+const CENTER_PULL_STRENGTH: float = 0.22
 
 ## 状态名表，给调试可视化（F3）与日志用，键与 State 一一对应。
 const STATE_NAMES := {
@@ -353,9 +355,21 @@ func _steer_toward(snap: AiSnapshot, goal: Vector2) -> Vector2:
 
 	var desired_vel := to_goal.normalized() * snap.self_max_speed
 	var steer := desired_vel - snap.self_velocity * STEER_VELOCITY_CANCEL
-	if steer.length() < 1.0:
-		return to_goal.normalized()
-	return steer.normalized()
+	var dir := steer.normalized() if steer.length() >= 1.0 else to_goal.normalized()
+
+	# 微弱向心约束：非冲刺锁头时，偏离场地中心越远叠加越明显的轻柔回中分量，
+	# 让 AI 自然偏向场中游荡交战、减少贴墙卡角。
+	if _state != State.CHARGE and _arena_usable():
+		var to_center := _arena_center() - snap.self_position
+		var half_diag := arena.size.length() * 0.5
+		if half_diag > 1.0 and to_center.length() > 1.0:
+			var edge_ratio := clampf(to_center.length() / half_diag, 0.0, 1.0)
+			var pull := to_center.normalized() * (CENTER_PULL_STRENGTH * edge_ratio)
+			var blended := dir + pull
+			if blended.length() > 0.01:
+				dir = blended.normalized()
+
+	return dir
 
 
 func _state_target_point(snap: AiSnapshot) -> Vector2:

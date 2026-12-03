@@ -37,6 +37,8 @@ const LINE_COLOR := Color(1.0, 1.0, 1.0, 0.15)
 
 ## 玩家容器，由 main 注入。AI 输入源随复活重建，每帧从这里现查当前那份。
 var players_container: Node2D
+## 可选击杀计数字典（player_id -> kills），由 main 在混战模式下注入。
+var kill_counts: Dictionary = {}
 
 var _font: Font = ThemeDB.fallback_font
 
@@ -69,7 +71,10 @@ func _draw() -> void:
 	for player in ai_players:
 		var ai_input := player.input_source as AiInput
 		var label_pos := LABEL_POSITION + Vector2(0, line_index * (FONT_SIZE + 8))
-		draw_string(_font, label_pos, "P%d AI: %s" % [player.player_id, ai_input.debug_state_name()],
+		var line_text := "P%d AI: %s" % [player.player_id, ai_input.debug_state_name()]
+		if kill_counts.has(player.player_id):
+			line_text += "  (kills: %d)" % int(kill_counts[player.player_id])
+		draw_string(_font, label_pos, line_text,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, TEXT_COLOR)
 		line_index += 1
 
