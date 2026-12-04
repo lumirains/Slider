@@ -1,6 +1,7 @@
-[gd_scene load_steps=3 format=3 uid="uid://c2f1f2dlrveog"]
+[gd_scene load_steps=4 format=3 uid="uid://c2f1f2dlrveog"]
 
 [ext_resource type="Shader" uid="uid://5lgxpad3jk4j" path="res://assets/shader/crt_moniter.gdshader" id="1_lj84v"]
+[ext_resource type="Script" path="res://scene/ui/fore_ground.gd" id="2_fgscr"]
 
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_08brd"]
@@ -30,6 +31,7 @@ shader_parameter/vignette_opacity = 0.36
 [node name="ForeGround" type="CanvasLayer"]
 process_mode = 3
 layer = 5
+script = ExtResource("2_fgscr")
 
 [node name="CRTMoniter" type="ColorRect" parent="."]
 material = SubResource("ShaderMaterial_08brd")

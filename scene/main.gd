@@ -50,6 +50,9 @@ const BRAWL_SPAWN_JITTER_RADIUS: float = 55.0
 ## 混战模式击杀镜头抖动振幅（px）与持续时间（秒）。
 const CAMERA_SHAKE_AMPLITUDE: float = 14.0
 const CAMERA_SHAKE_DURATION: float = 0.22
+## 人类玩家被击杀时的重击抖动振幅（px）与持续时间（秒）。
+const HURT_SHAKE_AMPLITUDE: float = 24.0
+const HURT_SHAKE_DURATION: float = 0.32
 
 ## AI 场地范围相对视口边缘的内收留白，单位 px。别让 AI 的目标点贴着墙。
 const AI_ARENA_MARGIN: float = 48.0
@@ -109,6 +112,8 @@ var _die_effect_tween: Tween
 var _time_scale_tween: Tween
 # 人类玩家对局时的自定义四芒星鼠标光标。
 var _mouse_cursor: MouseCursor = null
+# 记录最近一次被人类（1P）击杀的受害者编号，用于通知 _on_player_die 保留推镜特写。
+var _pending_human_kill_victim_id: int = -1
 
 
 func _ready() -> void:
@@ -183,11 +188,15 @@ func _is_brawl_mode() -> bool:
 	return _opponent == Opponent.AI_BRAWL or _opponent == Opponent.HUMAN_BRAWL
 
 
-## 创建一个玩家并接上它的信号。复活时也走这里，所以两条路径的初始化一致。
-func add_player(player_id: int) -> void:
+func _has_human_player() -> bool:
+	return _opponent == Opponent.HUMAN or _opponent == Opponent.AI or _opponent == Opponent.HUMAN_BRAWL
+
+
+## 创建一个玩家并接上它的信号。复活时传入预计算的出生点，与 RespawnMarker 精确重合。
+func add_player(player_id: int, forced_spawn_pos: Variant = null) -> void:
 	var instance: Player = player_scene.instantiate()
 	instance.player_id = player_id
-	instance.global_position = _spawn_position(player_id)
+	instance.global_position = forced_spawn_pos if forced_spawn_pos is Vector2 else _spawn_position(player_id)
 
 	# 输入源由编排层决定：实体只认 InputSource 契约，不自己找输入。
 	# 1P 永远是人类；2P 按本局对手挂第二组键位或 AI（见 _make_input_source）。
@@ -297,17 +306,29 @@ func exit() -> void:
 	get_tree().paused = false
 	if is_instance_valid(_mouse_cursor):
 		_mouse_cursor.set_active(false)
+	if ForeGround != null and ForeGround.has_method("reset_effects"):
+		ForeGround.reset_effects()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	SceneLoader.change_to("res://scene/ui/main_menu.tscn")
 
 
-## 玩家撞到东西：1v1 模式下加分显示；混战模式累加个人击杀计数（F3 调试视图显示）。
-func _on_player_hit(player_id: int, _victim: Node2D) -> void:
+## 玩家撞到东西：
+## - 有 Human 参与的模式中，人类（1P）完成击杀时触发镜头推近特写 + 慢放 + CRT 冲击
+## - 1v1 累加顶部计分，混战模式累加 F3 个人击杀计数
+func _on_player_hit(killer_id: int, victim: Node2D) -> void:
+	if _has_human_player() and killer_id == 1 and victim is Player:
+		var victim_player := victim as Player
+		_pending_human_kill_victim_id = victim_player.player_id
+		die_effect(victim_player.global_position)
+		_play_kill_slowmo()
+		if ForeGround != null and ForeGround.has_method("pulse_kill_punch"):
+			ForeGround.pulse_kill_punch()
+
 	if _is_brawl_mode():
-		_brawl_kills[player_id] = _brawl_kills.get(player_id, 0) + 1
+		_brawl_kills[killer_id] = _brawl_kills.get(killer_id, 0) + 1
 		return
-	_add_score(SCORE_HIT_PLAYER, player_id)
+	_add_score(SCORE_HIT_PLAYER, killer_id)
 
 
 ## 加分并让分数抖一下。
@@ -371,46 +392,66 @@ func _play_kill_slowmo() -> void:
 		.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 
 
-## 混战模式击杀镜头抖动：短促衰减偏移 BackGround，不缩放、不慢放。
-## 若当前正在播放人类被击杀的推镜特写，则跳过抖动以免打断特写动画。
-func shake_camera() -> void:
-	if back_ground.scale.distance_to(Vector2.ONE) > 0.05:
+## 镜头抖动：短促衰减偏移 BackGround，不缩放、不慢放。
+## force = false 且当前正在播放击杀推镜特写时，跳过抖动以免打断特写动画。
+func shake_camera(amplitude: float = CAMERA_SHAKE_AMPLITUDE,
+		duration: float = CAMERA_SHAKE_DURATION, force: bool = false) -> void:
+	if not force and back_ground.scale.distance_to(Vector2.ONE) > 0.05:
 		return
 	if is_instance_valid(_die_effect_tween):
 		_die_effect_tween.kill()
 
 	back_ground.scale = Vector2.ONE
 	_die_effect_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	var steps: int = 5
-	var step_time := CAMERA_SHAKE_DURATION / float(steps + 1)
+	var steps: int = 6
+	var step_time := duration / float(steps + 1)
 	for i in range(steps):
 		var decay := 1.0 - float(i) / float(steps)
-		var amp := CAMERA_SHAKE_AMPLITUDE * decay
+		var amp := amplitude * decay
 		var offset := Vector2.from_angle(match_rng.randf_range(0.0, TAU)) * amp
 		_die_effect_tween.tween_property(back_ground, "offset", offset, step_time)
 	_die_effect_tween.tween_property(back_ground, "offset", Vector2.ZERO, step_time)
 
 
+## 在地图上放置预出生标记：与实际重生位置和复活倒计时精确同步。
+func _spawn_respawn_marker(player_id: int, at_pos: Vector2, duration: float) -> void:
+	var marker := RespawnMarker.new()
+	marker.global_position = at_pos
+	marker.team_color = Player.team_color(player_id)
+	marker.total_duration = duration
+	back_ground.add_child(marker)
+
+
 ## 玩家死亡：
-## - AI_BRAWL：全部走镜头抖动 + 独立定时重生
-## - HUMAN_BRAWL：人类（1P）被击杀时走推镜慢放 + 倒计时重生，AI（2P+）走镜头抖动 + 独立定时重生
-## - 1v1（AI / AI_VS_AI）：双方均走推镜慢放 + 倒计时重生
+## - 有 Human 参与的模式：人类击杀对手已在 _on_player_hit 播推镜；人类（1P）被击杀时用强力抖动 + CRT 故障冲击，不推镜
+## - 所有待复活飞船提前算好下一次出生点并挂上 RespawnMarker 进度信标
 func _on_player_die(player_id: int, player_position: Vector2) -> void:
+	var killed_by_human := (_pending_human_kill_victim_id == player_id)
+	if killed_by_human:
+		_pending_human_kill_victim_id = -1
+
+	var next_spawn := _spawn_position(player_id)
+	var is_human_victim := _has_human_player() and player_id == 1
+
 	if _opponent == Opponent.AI_BRAWL or (_opponent == Opponent.HUMAN_BRAWL and player_id != 1):
-		shake_camera()
+		if not killed_by_human:
+			shake_camera()
+		_spawn_respawn_marker(player_id, next_spawn, BRAWL_RESPAWN_DELAY)
 		await get_tree().create_timer(BRAWL_RESPAWN_DELAY, false, true).timeout
 		if is_instance_valid(self):
-			add_player(player_id)
+			add_player(player_id, next_spawn)
 		return
 
-	die_effect(player_position)
-	_play_kill_slowmo()
+	if is_human_victim:
+		shake_camera(HURT_SHAKE_AMPLITUDE, HURT_SHAKE_DURATION, true)
+		if ForeGround != null and ForeGround.has_method("pulse_hit_glitch"):
+			ForeGround.pulse_hit_glitch()
+	elif not killed_by_human:
+		die_effect(player_position)
+		_play_kill_slowmo()
 
 	# 倒计时的数字用死者队伍的颜色，一眼能看出在等谁。
-	if player_id == 1:
-		respawn_time_information.add_theme_color_override("font_color", Color(1, 0.18, 0.198))
-	else:
-		respawn_time_information.add_theme_color_override("font_color", Color(0, 0.62, 0.736))
+	respawn_time_information.add_theme_color_override("font_color", Player.team_color(player_id))
 
 	var tween_show := create_tween()
 	tween_show.tween_property(respawn_time_information, "scale", Vector2.ZERO, 0.0)
@@ -421,6 +462,7 @@ func _on_player_die(player_id: int, player_position: Vector2) -> void:
 	# 每人一个计时器。共用一个的话，第二个人死亡会把第一个人的倒计时重置，
 	# 先死的人会被无限拖后。
 	var timer: Timer = respawn_timer_1 if player_id == 1 else respawn_timer_2
+	_spawn_respawn_marker(player_id, next_spawn, timer.wait_time)
 	timer.start()
 
 	await timer.timeout
@@ -438,7 +480,8 @@ func _on_player_die(player_id: int, player_position: Vector2) -> void:
 	if respawn_timer_1.time_left <= 0.0 and respawn_timer_2.time_left <= 0.0:
 		respawn_time_information.visible = false
 
-	add_player(player_id)
+	if is_instance_valid(self):
+		add_player(player_id, next_spawn)
 
 
 ## 纯净模式的正计时：每秒累加，显示成 分:秒。

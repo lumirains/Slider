@@ -245,6 +245,11 @@ func is_lethal() -> bool:
 	return not _is_dead
 
 
+## 当前是否处于无敌状态：冲刺期间（含爆发与收尾段）免疫撞击伤害。
+func is_invulnerable() -> bool:
+	return _is_dashing
+
+
 ## 冲刺剩余冷却秒数（0.0 表示冲刺就绪且机动未受惩罚）。
 func get_dash_cooldown_left() -> float:
 	return _dash_cooldown_left
@@ -254,28 +259,27 @@ func get_dash_cooldown_left() -> float:
 ## - 船身（Body）：冲刺冷却期间粒子变少、变慢，随冷却进度回升，就绪瞬间恢复满喷发；
 ## - 船头（Head）：冲刺致命期满载高速喷射；冷却期稀疏缓慢；平时保持蓄势状态。
 func _update_combat_visuals() -> void:
-	if _dash_cooldown_left > 0.0:
+	if _is_dashing:
+		body.amount_ratio = 1.0
+		body.speed_scale = 2.0
+		head.amount_ratio = 1.0
+		head.speed_scale = 2.5
+	elif _dash_cooldown_left > 0.0:
 		var progress := 1.0 - clampf(_dash_cooldown_left / DASH_COOLDOWN_DURATION, 0.0, 1.0)
 		body.amount_ratio = lerpf(0.25, 0.85, progress)
 		body.speed_scale = lerpf(0.35, 0.85, progress)
-	else:
-		body.amount_ratio = 1.0
-		body.speed_scale = 1.0
-
-	if _is_dashing:
-		head.amount_ratio = 1.0
-		head.speed_scale = 2.2
-	elif _dash_cooldown_left > 0.0:
 		head.amount_ratio = 0.22
 		head.speed_scale = 0.35
 	else:
+		body.amount_ratio = 1.0
+		body.speed_scale = 1.0
 		head.amount_ratio = 0.75
 		head.speed_scale = 1.0
 
 
-## 进入死亡流程。幂等：重复调用只触发一次 player_die。
+## 进入死亡流程。幂等：已死或处于冲刺无敌期时直接忽略。
 func die() -> void:
-	if _is_dead:
+	if _is_dead or _is_dashing:
 		return
 	_is_dead = true
 
@@ -370,10 +374,11 @@ func _make_tinted_hit_material(color: Color) -> ParticleProcessMaterial:
 	return mat
 
 
-## 头部判定区撞到东西：自己闪一下，上报给 Main 算分，然后让对方死。
-## 谁死由被撞的对象自己决定（敌人和玩家都实现了 die）。
+## 头部判定区撞到东西：若对方处于冲刺无敌则忽略；否则上报给 Main 算分并令其死亡。
 func _on_inspector_hit(victim: Node2D) -> void:
 	if _is_dead or victim == self or not is_lethal():
+		return
+	if victim.has_method("is_invulnerable") and victim.is_invulnerable():
 		return
 
 	show_hit()

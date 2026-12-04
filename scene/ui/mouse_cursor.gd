@@ -10,9 +10,10 @@ extends CanvasLayer
 ## 四芒星外尖半径与内凹半径（px）。
 const OUTER_RADIUS: float = 13.0
 const INNER_RADIUS: float = 3.6
-## 平时与冷却期间的旋转角速度（rad/s）。
+## 平时与冷却期间的旋转角速度（rad/s）：充能期间从快转逐渐加速到极速，就绪瞬间 Bounce 定格。
 const IDLE_ROTATION_SPEED: float = 0.95
-const COOLDOWN_ROTATION_SPEED: float = 7.4
+const COOLDOWN_ROT_MIN: float = 11.0
+const COOLDOWN_ROT_MAX: float = 18.5
 ## 键盘模式贴附船头的平滑插值速率（1/s）。
 const DOCK_LERP_SPEED: float = 22.0
 
@@ -123,8 +124,8 @@ class _StarReticle extends Node2D:
 		_is_cooling = is_cooling
 		_cd_ratio = cd_ratio
 
-		var target_rot := COOLDOWN_ROTATION_SPEED if is_cooling else IDLE_ROTATION_SPEED
-		_rot_speed = lerpf(_rot_speed, target_rot, 1.0 - exp(-10.0 * delta))
+		var target_rot := lerpf(COOLDOWN_ROT_MIN, COOLDOWN_ROT_MAX, 1.0 - cd_ratio) if is_cooling else IDLE_ROTATION_SPEED
+		_rot_speed = lerpf(_rot_speed, target_rot, 1.0 - exp(-12.0 * delta))
 		_angle = fmod(_angle + _rot_speed * delta, TAU)
 
 		# 欠阻尼二阶弹簧：提供 Q 弹的过冲回弹（Bounce）。
