@@ -15,15 +15,15 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Slider"
-run/main_scene="res://Scene/UI/main_menu.tscn"
+run/main_scene="res://scene/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="res://icon.svg"
+config/icon="res://assets/cover.png"
 
 [autoload]
 
-MusicPlayer="*res://Scene/UI/music_player.tscn"
-SceneLoader="*res://Scene/UI/scene_loader.gd"
-ForeGround="*res://Scene/UI/fore_ground.tscn"
+MusicPlayer="*res://scene/ui/music_player.tscn"
+SceneLoader="*res://scene/ui/scene_loader.gd"
+ForeGround="*res://scene/ui/fore_ground.tscn"
 
 [display]
 

@@ -28,7 +28,7 @@ var _failures := 0
 func _process(_delta: float) -> bool:
 	# 保持无类型：下面要访问脚本成员（PLAYLIST、_on_timer_timeout），
 	# 实例标成 AudioStreamPlayer 会让静态分析看不到这些脚本成员。
-	var player = load("res://Scene/UI/music_player.tscn").instantiate()
+	var player = load("res://scene/ui/music_player.tscn").instantiate()
 	player.name = "TestMusicPlayer"  # 避开与 autoload 实例（MusicPlayer）同名
 	root.add_child(player)  # 进树触发 _ready：洗牌并指定首曲 play()
 

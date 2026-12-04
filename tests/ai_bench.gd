@@ -138,7 +138,7 @@ func _setup_engine_once() -> void:
 func _start_next_game() -> void:
 	_game_index += 1
 
-	var main_instance = load("res://Scene/main.tscn").instantiate()
+	var main_instance = load("res://scene/main.tscn").instantiate()
 	if main_instance == null:
 		print("  not ok: 第 %d 局 main.tscn 实例化失败" % _game_index)
 		_game_index = _total_games()  # 直接走收尾，让断言按失败处理

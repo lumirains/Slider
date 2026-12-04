@@ -1,0 +1,136 @@
+[gd_scene load_steps=8 format=3 uid="uid://dmusdxi7gpik6"]
+
+[ext_resource type="Script" uid="uid://c08gu36inmer8" path="res://scene/main.gd" id="1_1uxxj"]
+[ext_resource type="PackedScene" uid="uid://c21lyvai7welo" path="res://scene/ui/back_ground.tscn" id="1_4q8kg"]
+[ext_resource type="PackedScene" uid="uid://1ukxyy0pgbxw" path="res://scene/player/player.tscn" id="2_owr28"]
+[ext_resource type="PackedScene" uid="uid://dli8a0xf66wd8" path="res://scene/ui/pause_menu.tscn" id="3_2d5jc"]
+[ext_resource type="Theme" uid="uid://dh8dblbdpjymt" path="res://scene/ui/theme.tres" id="5_it001"]
+[ext_resource type="PackedScene" uid="uid://bqo5m5swcbnf8" path="res://scene/ui/time_component.tscn" id="6_i5sv4"]
+[ext_resource type="PackedScene" uid="uid://uwl63ofvgswb" path="res://scene/ui/mode_choose.tscn" id="10_4vsge"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_1uxxj")
+player_scene = ExtResource("2_owr28")
+pause_menu_scene = ExtResource("3_2d5jc")
+
+[node name="ModeChoose" parent="." instance=ExtResource("10_4vsge")]
+unique_name_in_owner = true
+
+[node name="TimeComponent" parent="." instance=ExtResource("6_i5sv4")]
+unique_name_in_owner = true
+
+[node name="BackGround" parent="." instance=ExtResource("1_4q8kg")]
+unique_name_in_owner = true
+layer = -1
+
+[node name="Players" type="Node2D" parent="BackGround"]
+unique_name_in_owner = true
+
+[node name="Respawn" type="CanvasLayer" parent="."]
+
+[node name="RespawnTimer1" type="Timer" parent="Respawn"]
+unique_name_in_owner = true
+wait_time = 5.2
+one_shot = true
+process_callback = 0
+
+[node name="RespawnTimer2" type="Timer" parent="Respawn"]
+unique_name_in_owner = true
+wait_time = 5.2
+one_shot = true
+process_callback = 0
+
+[node name="RespawnTimeInformation" type="Label" parent="Respawn"]
+unique_name_in_owner = true
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -49.5
+offset_top = -38.5
+offset_right = 49.5
+offset_bottom = 38.5
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(49.5, 38.5)
+size_flags_horizontal = 4
+theme = ExtResource("5_it001")
+theme_override_colors/font_color = Color(5.77569e-07, 0.620457, 0.736316, 1)
+text = "5.2"
+
+[node name="Information" type="CanvasLayer" parent="."]
+process_mode = 3
+
+[node name="ScoreBottom" type="MarginContainer" parent="Information"]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(640, 720)
+size_flags_vertical = 8
+theme_override_constants/margin_left = 128
+theme_override_constants/margin_top = 128
+theme_override_constants/margin_right = 128
+theme_override_constants/margin_bottom = 32
+
+[node name="ScoreDistance" type="HBoxContainer" parent="Information/ScoreBottom"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 8
+theme_override_constants/separation = 400
+
+[node name="Player1Score" type="RichTextLabel" parent="Information/ScoreBottom/ScoreDistance"]
+unique_name_in_owner = true
+clip_contents = false
+custom_minimum_size = Vector2(320, 64)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+theme = ExtResource("5_it001")
+theme_override_colors/default_color = Color(1, 0.180392, 0.196078, 1)
+theme_override_font_sizes/normal_font_size = 64
+bbcode_enabled = true
+text = "[center]0"
+scroll_active = false
+autowrap_mode = 0
+
+[node name="Player2Score" type="RichTextLabel" parent="Information/ScoreBottom/ScoreDistance"]
+unique_name_in_owner = true
+clip_contents = false
+custom_minimum_size = Vector2(320, 64)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+theme = ExtResource("5_it001")
+theme_override_colors/default_color = Color(0, 0.619608, 0.737255, 1)
+theme_override_font_sizes/normal_font_size = 64
+bbcode_enabled = true
+text = "[center]0"
+scroll_active = false
+autowrap_mode = 0
+
+[node name="MarginContainer2" type="MarginContainer" parent="Information"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_top = 32
+
+[node name="TimeCount" type="RichTextLabel" parent="Information/MarginContainer2"]
+unique_name_in_owner = true
+clip_contents = false
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
+theme = ExtResource("5_it001")
+theme_override_font_sizes/normal_font_size = 48
+bbcode_enabled = true
+text = "0:00"
+fit_content = true
+scroll_active = false
+autowrap_mode = 0

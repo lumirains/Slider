@@ -130,7 +130,7 @@ func _make_circle_mover() -> CircleMover:
 
 ## 造一个真 Player 并挂上输入源。puppet 由调用方在返回后补指（见下）。
 func _spawn_player(player_id: int, at: Vector2, input_source: InputSource) -> Player:
-	var player: Player = load("res://Scene/Player/player.tscn").instantiate()
+	var player: Player = load("res://scene/player/player.tscn").instantiate()
 	player.player_id = player_id
 	player.global_position = at
 

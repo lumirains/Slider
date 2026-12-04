@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3 uid="uid://b1a6npo55uf2n"]
+
+[ext_resource type="Script" path="res://scene/ui/music_player.gd" id="2_hdswv"]
+
+[node name="MusicPlayer" type="AudioStreamPlayer"]
+process_mode = 3
+script = ExtResource("2_hdswv")
+
+[node name="Timer" type="Timer" parent="."]
+wait_time = 3.0
+one_shot = true
