@@ -78,6 +78,11 @@ func wants_dash() -> bool:
 	return wants
 
 
+## 当前是否正由鼠标控制移动朝向（供自定义四芒星光标决定跟随鼠标还是贴附船头）。
+func is_using_mouse() -> bool:
+	return _use_mouse_aim
+
+
 ## 把输入动作名按玩家编号拼好存起来。动作名定义在 project.godot 的 [input] 里。
 func _bind_input_actions() -> void:
 	assert(player_id == 1 or player_id == 2,

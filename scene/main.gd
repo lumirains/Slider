@@ -117,6 +117,7 @@ func _ready() -> void:
 
 	respawn_time_information.visible = false
 	_mouse_cursor = MouseCursor.new()
+	_mouse_cursor.players_container = players
 	add_child(_mouse_cursor)
 
 	mode_choose.mode_selected.connect(_on_mode_selected)

@@ -27,29 +27,79 @@ const HEAD_ORBIT_RADIUS: float = 32.0
 const DASH_BOOST_DURATION: float = 0.12
 ## 冲刺收尾阶段的时长，单位秒。
 const DASH_RECOVER_DURATION: float = 0.08
-## 冲刺结束后进入冷却的时长，单位秒。期间无法再次冲刺，且转向与加速变慢。
-const DASH_COOLDOWN_DURATION: float = 1.4
-## 冲刺冷却期间的加速度倍率（直接决定转向与提速敏捷度）。
-const DASH_COOLDOWN_ACCEL_SCALE: float = 0.50
-## 冲刺冷却期间的常规极速倍率。
-const DASH_COOLDOWN_SPEED_SCALE: float = 0.80
+## 冲刺结束后进入冷却的时长，单位秒。冷却期间不可再次冲刺，但保留完整机动手感。
+const DASH_COOLDOWN_DURATION: float = 2.0
 
 ## 冲刺瞬间的速度倍率（相对 max_speed）。
 const DASH_BOOST_SCALE: float = 2.0
 ## 冲刺收尾时的速度倍率（相对 max_speed）。
 const DASH_RECOVER_SCALE: float = 0.2
 
-## 粒子材质模板：统一以 1P 的 .tres 作为唯一母版，所有队伍（1P/2P/3P+）均在此基础上按
-## team_color(player_id) 动态着色；原有 body2/head2/hit2.tres 保留在目录中备作参考。
+## 粒子材质模板：统一以 1P 的 .tres 作为唯一物理形态母版（速度、大小曲线、发散角等），
+## 所有队伍（1P/2P/3P+）均在此基础上应用专属多色渐变与色相漂移；
+## 原有 body2/head2/hit2.tres 保留在目录中备作参考。
 const BODY_MATERIAL_TEMPLATE := preload("res://scene/player/body1.tres")
 const HEAD_MATERIAL_TEMPLATE := preload("res://scene/player/head1.tres")
 const HIT_MATERIAL_TEMPLATE := preload("res://scene/player/hit1.tres")
-## 额外队伍（3P+）的霓虹配色表：金黄、翠绿、霓虹紫、亮橙。
+## 额外队伍（3P+）的主色表（供 F3 文本与受击粒子使用）：熔金、极光绿、星云紫、炽热橙。
 const EXTRA_TEAM_COLORS: Array[Color] = [
 	Color(1.0, 0.82, 0.15, 1.0),
 	Color(0.18, 0.95, 0.48, 1.0),
 	Color(0.78, 0.28, 1.0, 1.0),
 	Color(1.0, 0.45, 0.12, 1.0),
+]
+## 6 支预设队伍的手调多色渐变配置（1P/2P 完整还原原版 head1/head2 与 body1/body2 的华丽效果）：
+## - head_offsets / head_colors: 船头 3 色 Cubic 跨色相渐变
+## - body_color / body_hue_range: 船身底色与宽色相漂移区间
+const TEAM_PALETTES: Array[Dictionary] = [
+	# 1P：原版烈焰（暖橙 -> 烈红 -> 金黄）+ 宽色相炫彩尾迹
+	{
+		"head_offsets": [0.0, 0.398, 0.708],
+		"head_colors": [Color(0.82, 0.40959, 0.1886, 1.0), Color(0.94, 0.0, 0.0, 1.0), Color(0.969905, 0.721258, 0.0, 1.0)],
+		"body_color": Color(1.0, 1.0, 1.0, 1.0),
+		"body_hue_min": -0.95,
+		"body_hue_max": -0.60,
+	},
+	# 2P：原版冰晶（纯白 -> 亮青绿 -> 深海蓝）+ 宽色相炫彩尾迹
+	{
+		"head_offsets": [0.25, 0.663, 0.877],
+		"head_colors": [Color(1.0, 1.0, 1.0, 1.0), Color(0.0, 0.889435, 0.765671, 1.0), Color(0.000006, 0.506872, 0.660935, 1.0)],
+		"body_color": Color(1.0, 1.0, 1.0, 1.0),
+		"body_hue_min": 0.60,
+		"body_hue_max": 0.95,
+	},
+	# 3P：熔金日珥（白金 -> 琥珀金 -> 烈焰橙）
+	{
+		"head_offsets": [0.05, 0.45, 0.85],
+		"head_colors": [Color(1.0, 0.98, 0.84, 1.0), Color(1.0, 0.82, 0.12, 1.0), Color(0.95, 0.35, 0.05, 1.0)],
+		"body_color": Color(1.0, 0.92, 0.42, 1.0),
+		"body_hue_min": -0.14,
+		"body_hue_max": 0.10,
+	},
+	# 4P：极光翡翠（淡黄绿 -> 霓虹翠绿 -> 深青蓝）
+	{
+		"head_offsets": [0.05, 0.45, 0.85],
+		"head_colors": [Color(0.86, 1.0, 0.62, 1.0), Color(0.10, 0.95, 0.48, 1.0), Color(0.02, 0.52, 0.62, 1.0)],
+		"body_color": Color(0.45, 1.0, 0.65, 1.0),
+		"body_hue_min": -0.12,
+		"body_hue_max": 0.16,
+	},
+	# 5P：星云霓虹（亮粉白 -> 霓虹紫 -> 电光靛蓝）
+	{
+		"head_offsets": [0.05, 0.45, 0.85],
+		"head_colors": [Color(1.0, 0.78, 0.98, 1.0), Color(0.80, 0.22, 1.0, 1.0), Color(0.24, 0.34, 0.96, 1.0)],
+		"body_color": Color(0.90, 0.50, 1.0, 1.0),
+		"body_hue_min": -0.16,
+		"body_hue_max": 0.12,
+	},
+	# 6P：炽热珊瑚（明黄 -> 亮橙 -> 玫红）
+	{
+		"head_offsets": [0.05, 0.45, 0.85],
+		"head_colors": [Color(1.0, 0.94, 0.52, 1.0), Color(1.0, 0.46, 0.12, 1.0), Color(0.92, 0.12, 0.46, 1.0)],
+		"body_color": Color(1.0, 0.64, 0.36, 1.0),
+		"body_hue_min": -0.12,
+		"body_hue_max": 0.14,
+	},
 ]
 
 ## 玩家编号：1 为 1P，2 为 2P。它决定三件事：用哪套材质、出生在左边还是右边、
@@ -113,11 +163,7 @@ func _physics_process(delta: float) -> void:
 		_update_combat_visuals()
 		return
 
-	var in_cooldown := _dash_cooldown_left > 0.0
-	var accel_scale := DASH_COOLDOWN_ACCEL_SCALE if in_cooldown else 1.0
-	var speed_scale := DASH_COOLDOWN_SPEED_SCALE if in_cooldown else 1.0
-	velocity_component.accelerate_in_direction(
-			input_source.get_movement_direction(), delta, accel_scale, speed_scale)
+	velocity_component.accelerate_in_direction(input_source.get_movement_direction(), delta)
 	velocity_component.move(self)
 	_update_head_transform()
 	_update_combat_visuals()
@@ -194,9 +240,9 @@ func get_facing() -> Vector2:
 	return _last_facing
 
 
-## 船头当前是否具备击杀判定：仅冲刺期间（含 0.12s 爆发与 0.08s 收尾宽容窗）才能完成击杀。
+## 船头当前是否具备击杀判定：只要存活，船头撞到对手身体即可完成击杀。
 func is_lethal() -> bool:
-	return not _is_dead and _is_dashing
+	return not _is_dead
 
 
 ## 冲刺剩余冷却秒数（0.0 表示冲刺就绪且机动未受惩罚）。
@@ -251,16 +297,17 @@ func die() -> void:
 		queue_free()
 
 
-## 按队伍挂上对应颜色的粒子材质：全员统一基于单套模板按 team_color 动态着色，
-## 后续只需调整一套 .tres 即可同步改变全部飞船的粒子形态与手感。
+## 按队伍挂上对应颜色的粒子材质：全员统一基于单套物理母版 .tres，
+## 颜色套用手调多色 Cubic 渐变与色相漂移（1P/2P 完整还原原版华丽渐变）。
 func _apply_team_materials() -> void:
 	var color := Player.team_color(player_id)
-	body.process_material = _make_tinted_body_material(color)
-	head.process_material = _make_tinted_head_material(color)
+	var palette := _palette_for_player(player_id)
+	body.process_material = _make_tinted_body_material(palette)
+	head.process_material = _make_tinted_head_material(palette)
 	hit.process_material = _make_tinted_hit_material(color)
 
 
-## 按玩家编号返回队伍主色（1P 红、2P 青、3P+ 霓虹色表，超出后黄金比例 HSV），供粒子与 HUD 共用。
+## 按玩家编号返回队伍主色（1P 红、2P 青、3P+ 霓虹色表，超出后黄金比例 HSV），供受击与 HUD 共用。
 static func team_color(id: int) -> Color:
 	if id == 1:
 		return Color(1.0, 0.18, 0.196, 1.0)
@@ -272,23 +319,45 @@ static func team_color(id: int) -> Color:
 	return Color.from_hsv(fmod(float(id) * 0.61803398875, 1.0), 0.85, 1.0)
 
 
-func _make_tinted_body_material(color: Color) -> ParticleProcessMaterial:
+func _palette_for_player(id: int) -> Dictionary:
+	var idx := id - 1
+	if idx >= 0 and idx < TEAM_PALETTES.size():
+		return TEAM_PALETTES[idx]
+	var base := Player.team_color(id)
+	var h := base.h
+	return {
+		"head_offsets": [0.05, 0.45, 0.85],
+		"head_colors": [
+			Color.from_hsv(fposmod(h - 0.07, 1.0), 0.45, 1.0),
+			base,
+			Color.from_hsv(fposmod(h + 0.10, 1.0), 0.95, 0.78),
+		],
+		"body_color": base.lerp(Color.WHITE, 0.2),
+		"body_hue_min": -0.14,
+		"body_hue_max": 0.14,
+	}
+
+
+func _make_tinted_body_material(palette: Dictionary) -> ParticleProcessMaterial:
 	var mat := BODY_MATERIAL_TEMPLATE.duplicate() as ParticleProcessMaterial
-	mat.color = color
-	mat.hue_variation_min = -0.06
-	mat.hue_variation_max = 0.06
+	mat.color = palette["body_color"]
+	mat.hue_variation_min = palette["body_hue_min"]
+	mat.hue_variation_max = palette["body_hue_max"]
 	return mat
 
 
-func _make_tinted_head_material(color: Color) -> ParticleProcessMaterial:
+func _make_tinted_head_material(palette: Dictionary) -> ParticleProcessMaterial:
 	var mat := HEAD_MATERIAL_TEMPLATE.duplicate() as ParticleProcessMaterial
 	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.45, 0.85])
-	grad.colors = PackedColorArray([
-		color.lerp(Color.WHITE, 0.45),
-		color,
-		color.darkened(0.25),
-	])
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	var offsets := PackedFloat32Array()
+	for o in palette["head_offsets"]:
+		offsets.append(float(o))
+	var colors := PackedColorArray()
+	for c in palette["head_colors"]:
+		colors.append(c)
+	grad.offsets = offsets
+	grad.colors = colors
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = grad
 	mat.color_ramp = ramp
