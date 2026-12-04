@@ -39,9 +39,6 @@ const MIN_DWELL := {
 	State.EVADE: 0.20,
 }
 
-## 惯性速度补偿系数：desired_vel - current_vel * 它。
-## VelocityComponent.acceleration = 1.0 惯性很大，抵消部分当前横向速度能显著加快甩头对准。
-const STEER_VELOCITY_CANCEL: float = 0.72
 ## 冲刺速度倍率（与 player.gd 的 DASH_BOOST_SCALE 保持一致），用于计算冲刺提前量。
 const DASH_SPEED_SCALE: float = 2.0
 ## 近距离绕侧判定半径上限，单位 px。
@@ -74,8 +71,6 @@ const DWELL_JITTER_MAX: float = 0.18
 ## 出剑距离浮动系数范围：每次冲刺后重掷，避免双方总在完全相同的像素距离同时按冲刺。
 const DASH_RANGE_FACTOR_MIN: float = 0.78
 const DASH_RANGE_FACTOR_MAX: float = 1.15
-## 微弱向心游荡牵引强度：偏离场地中心越远拉力越明显（非 CHARGE 期间生效），减少贴墙打转。
-const CENTER_PULL_STRENGTH: float = 0.22
 
 ## 状态名表，给调试可视化（F3）与日志用，键与 State 一一对应。
 const STATE_NAMES := {
@@ -320,11 +315,13 @@ func _is_dash_opportunity(snap: AiSnapshot) -> bool:
 	return absf(snap.self_facing.angle_to(to_dash)) <= CHARGE_HALF_ANGLE
 
 
-## 把当前状态翻译成 AiAction（含惯性补偿方向、冲刺意愿与 F3 调试信息）。
+## 把当前状态翻译成 AiAction（输出期望朝向，交由共享飞控层 AiFlightController 抵消惯性）。
 func _build_action(snap: AiSnapshot) -> AiAction:
 	var action := AiAction.new()
 	action.has_debug_points = true
 	action.contact_point = _contact_point
+	action.use_steering = true
+	action.apply_center_pull = (_state != State.CHARGE)
 
 	if snap.self_is_dead:
 		_target_point = snap.self_position
@@ -334,7 +331,8 @@ func _build_action(snap: AiSnapshot) -> AiAction:
 		return action
 
 	_target_point = _clamp_into_arena(_state_target_point(snap))
-	action.move_direction = _steer_toward(snap, _target_point)
+	var to_goal := _target_point - snap.self_position
+	action.move_direction = to_goal.normalized() if to_goal.length() > ARRIVE_THRESHOLD else Vector2.ZERO
 	action.target_point = _target_point
 
 	# 冲刺意愿只在 CHARGE 里产生，发完立刻进 RECOVER。
@@ -344,32 +342,6 @@ func _build_action(snap: AiSnapshot) -> AiAction:
 
 	action.state_label = STATE_NAMES[_state]
 	return action
-
-
-## 惯性速度补偿 Steering：计算期望速度并抵消部分当前横向滑行速度，
-## 让飞船能主动"刹偏转头"，把头部伤害判定区更快甩向目标点。
-func _steer_toward(snap: AiSnapshot, goal: Vector2) -> Vector2:
-	var to_goal := goal - snap.self_position
-	if to_goal.length() <= ARRIVE_THRESHOLD:
-		return Vector2.ZERO
-
-	var desired_vel := to_goal.normalized() * snap.self_max_speed
-	var steer := desired_vel - snap.self_velocity * STEER_VELOCITY_CANCEL
-	var dir := steer.normalized() if steer.length() >= 1.0 else to_goal.normalized()
-
-	# 微弱向心约束：非冲刺锁头时，偏离场地中心越远叠加越明显的轻柔回中分量，
-	# 让 AI 自然偏向场中游荡交战、减少贴墙卡角。
-	if _state != State.CHARGE and _arena_usable():
-		var to_center := _arena_center() - snap.self_position
-		var half_diag := arena.size.length() * 0.5
-		if half_diag > 1.0 and to_center.length() > 1.0:
-			var edge_ratio := clampf(to_center.length() / half_diag, 0.0, 1.0)
-			var pull := to_center.normalized() * (CENTER_PULL_STRENGTH * edge_ratio)
-			var blended := dir + pull
-			if blended.length() > 0.01:
-				dir = blended.normalized()
-
-	return dir
 
 
 func _state_target_point(snap: AiSnapshot) -> Vector2:

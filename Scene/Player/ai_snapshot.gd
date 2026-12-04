@@ -1,8 +1,7 @@
 ## AI 感知快照：某一拍感知看到的世界的只读记录（纯数据，无行为）。
 ##
 ## 负责：
-## - 承载一次感知的全部结果：双方状态、"是否处于对手冲刺路径上"、
-##   视野内最近可拾取物
+## - 承载一次感知的全部结果：双方位置/速度/朝向/冲刺冷却/致命状态、"是否处于对手冲刺路径上"
 ##
 ## 不负责：
 ## - 任何计算与决策：派生量（如双方距离）由消费方现算，不存第二份，
@@ -52,14 +51,7 @@ var opponent_dash_cooldown: float = 0.0
 ## 对手船头当前是否具备击杀判定（仅冲刺期间为 true）。
 var opponent_is_lethal: bool = false
 ## 自己是否处于对手冲刺路径上（对手顶头高速瞄着我，或贴脸朝向我）。
-## 只在看见对手时才可能为 true——这是 AI 会被背后偷袭的原因。
 var in_opponent_dash_path: bool = false
-
-# —— 可拾取物（限时模式刷出的敌人）——
-
-var has_pickup: bool = false
-var pickup_position: Vector2 = Vector2.ZERO
-var pickup_distance: float = 0.0
 
 
 ## 双方的实时距离。没看见对手时是"到最后目击位置"的距离。

@@ -19,7 +19,7 @@ extends Resource
 @export_group("反应延迟")
 
 ## AI 看到的世界比真实世界慢这么多秒（快照缓冲按它回放，见 ai_input.gd）。
-## 感知节拍是 0.1 秒一份，设得比 0.1 小不会有额外收益。
+## 感知节拍是 3 帧（约 0.05 秒）一份，设得比 0.05 小不会有额外收益。
 @export var reaction_delay: float = 0.18
 
 @export_group("瞄准")
@@ -40,12 +40,12 @@ extends Resource
 
 @export_group("进攻倾向")
 
-## 0 = 保守（多绕圈、乐意捡分），1 = 激进（死盯对手）。
-## 它影响三处：STRAFE 触发距离、COLLECT 进入阈值、（间接的）绕圈频率。
+## 0 = 保守（多绕侧、高骗招概率），1 = 激进（死盯对手、果断直追）。
+## 它影响 STRAFE 触发距离、骗冲刺概率与压迫节奏。
 @export_range(0.0, 1.0, 0.05) var aggression: float = 0.5
 
 
-## 简单：反应慢、瞄不准、提前量跟不上、不爱冲刺也不爱捡分。
+## 简单：反应慢、瞄不准、提前量跟不上、不爱冲刺。
 static func make_easy() -> AiDifficulty:
 	var difficulty := AiDifficulty.new()
 	difficulty.reaction_delay = 0.30

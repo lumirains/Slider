@@ -164,15 +164,15 @@ func dash(direction: Vector2) -> void:
 	# 两段计时放物理相位（create_timer 第三参）：SceneTreeTimer 默认按渲染帧的
 	# 墙钟 delta 计时，收尾落在哪个物理帧之间会随帧率漂移，同 seed 的整局
 	# 状态序列因此不可复现（ROADMAP 第 4 节）。物理相位按物理 delta 计时，
-	# 第几步收尾是恒定的。process_always 保持 true，与默认行为一致。
-	await get_tree().create_timer(DASH_BOOST_DURATION, true, true).timeout
+	# 第几步收尾是恒定的；process_always = false 确保暂停时同步冻结。
+	await get_tree().create_timer(DASH_BOOST_DURATION, false, true).timeout
 	# 冲刺途中可能已经被撞死了，节点已进入死亡流程或已被释放，不能再改写状态。
 	if not is_instance_valid(self) or _is_dead:
 		return
 
 	velocity_component.velocity = velocity.normalized() * velocity_component.max_speed * DASH_RECOVER_SCALE
 
-	await get_tree().create_timer(DASH_RECOVER_DURATION, true, true).timeout
+	await get_tree().create_timer(DASH_RECOVER_DURATION, false, true).timeout
 	if not is_instance_valid(self) or _is_dead:
 		return
 
@@ -191,7 +191,12 @@ func is_dead() -> bool:
 	return _is_dead
 
 
-## 船头当前是否具备击杀判定：仅冲刺期间才能完成击杀。
+## 自身当前朝向（单位向量）。供 AiPerception 直接读取，避免多 AI 混战切换静止目标时串台。
+func get_facing() -> Vector2:
+	return _last_facing
+
+
+## 船头当前是否具备击杀判定：仅冲刺期间（含 0.12s 爆发与 0.08s 收尾宽容窗）才能完成击杀。
 func is_lethal() -> bool:
 	return not _is_dead and _is_dashing
 
@@ -242,8 +247,8 @@ func die() -> void:
 
 	player_die.emit(player_id, global_position)
 
-	# 死亡慢放由 Main 统一接管防并发；尸体自身按物理相位保留 0.4 秒后释放。
-	await get_tree().create_timer(0.4, true, true).timeout
+	# 死亡慢放由 Main 统一接管防并发；尸体自身按物理相位保留 0.4 秒后释放（暂停时冻结）。
+	await get_tree().create_timer(0.4, false, true).timeout
 	if is_instance_valid(self):
 		queue_free()
 

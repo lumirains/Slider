@@ -35,20 +35,17 @@ const POINT_BLANK_DISTANCE: float = 150.0
 
 var _owner: Player
 var _players_container: Node2D
-var _enemies_container: Node2D
 
 # 感知的记忆：对手死亡/缺席窗口内，快照靠它们续写"最后目击"。
-var _self_facing: Vector2 = Vector2.UP
 var _last_opponent_position: Vector2 = Vector2.ZERO
 var _last_opponent_velocity: Vector2 = Vector2.ZERO
 var _last_opponent_facing: Vector2 = Vector2.UP
 
 
-## 注入引用。三个参数类型各不相同，且只有一个调用点（AiInput._ready），见文件头约束。
-func set_up(owner_player: Player, players_container: Node2D, enemies_container: Node2D = null) -> void:
+## 注入引用。仅由 AiInput._ready 调用。
+func set_up(owner_player: Player, players_container: Node2D) -> void:
 	_owner = owner_player
 	_players_container = players_container
-	_enemies_container = enemies_container
 
 
 func build_snapshot(now: float) -> AiSnapshot:
@@ -61,20 +58,13 @@ func build_snapshot(now: float) -> AiSnapshot:
 	snap.self_is_dead = _owner.is_dead()
 	snap.self_dash_cooldown = _owner.get_dash_cooldown_left()
 	snap.self_is_lethal = _owner.is_lethal()
-	_update_self_facing()
-	snap.self_facing = _self_facing
+	snap.self_facing = _owner.get_facing()
 
 	var opponent := _find_opponent()
 	if opponent != null:
 		_observe_opponent(opponent, snap)
 	else:
 		_observe_absent_opponent(snap)
-
-	var pickup := _nearest_pickup()
-	if pickup != null:
-		snap.has_pickup = true
-		snap.pickup_position = pickup.global_position
-		snap.pickup_distance = snap.self_position.distance_to(snap.pickup_position)
 
 	return snap
 
@@ -90,8 +80,8 @@ func _observe_opponent(opponent: Player, snap: AiSnapshot) -> void:
 	if seen:
 		_last_opponent_position = position
 		_last_opponent_velocity = velocity
-		if velocity.length() > FACING_MIN_SPEED:
-			_last_opponent_facing = velocity.normalized()
+		# 直接读对手实体自身维护的真实朝向，防止混战切换静止目标时串台继承旧对手朝向。
+		_last_opponent_facing = opponent.get_facing()
 
 	snap.opponent_seen = seen
 	snap.opponent_position = _last_opponent_position
@@ -116,12 +106,6 @@ func _observe_absent_opponent(snap: AiSnapshot) -> void:
 	snap.opponent_facing = _last_opponent_facing
 
 
-## 自己的朝向跟随速度方向，慢速时保持原朝向（与 player.gd 同一规则）。
-func _update_self_facing() -> void:
-	if _owner.velocity.length() > FACING_MIN_SPEED:
-		_self_facing = _owner.velocity.normalized()
-
-
 ## 多目标选择（同时兼容 1v1 与多 AI 混战）：
 ## 1. 优先锁定正在威胁自己的存活对手（朝我冲刺或贴脸瞄准），保证混战中能及时躲避偷袭；
 ## 2. 否则锁定距离最近的存活对手（处于冲刺冷却虚弱期的目标给 0.78x 距离加权，鼓励收割）。
@@ -141,7 +125,7 @@ func _find_opponent() -> Player:
 
 		var pos := candidate.global_position
 		var vel := candidate.velocity
-		var facing := vel.normalized() if vel.length() > FACING_MIN_SPEED else Vector2.UP
+		var facing := candidate.get_facing()
 		var dist := self_pos.distance_to(pos)
 
 		var can_threaten := candidate.is_lethal() or candidate.get_dash_cooldown_left() <= 0.0
@@ -177,22 +161,3 @@ func _is_on_opponent_dash_path(self_position: Vector2, opponent_position: Vector
 		return true
 
 	return absf(opponent_facing.angle_to(to_self)) <= THREAT_HALF_ANGLE
-
-
-## 最近的可拾取物（若外部注入了 enemies_container 则可用，纯 1v1 下为 null）。
-func _nearest_pickup() -> Node2D:
-	if _enemies_container == null or not is_instance_valid(_enemies_container):
-		return null
-
-	var best: Node2D = null
-	var best_distance := INF
-
-	for child in _enemies_container.get_children():
-		if not (child is Enemy) or not child.is_collectible():
-			continue
-		var distance := _owner.global_position.distance_to(child.global_position)
-		if distance < best_distance:
-			best = child
-			best_distance = distance
-
-	return best

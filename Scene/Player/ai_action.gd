@@ -10,10 +10,16 @@
 class_name AiAction
 extends RefCounted
 
-## 期望移动方向（通常为单位向量或 Vector2.ZERO）。
+## 期望运动朝向（通常为单位向量或 Vector2.ZERO）。
+## use_steering = true 时由 AiInput 经 AiFlightController 自动抵消惯性侧漂；
+## use_steering = false 时直接作为原始推力交给 Player（便于 RL 做裸推力对照实验）。
 var move_direction: Vector2 = Vector2.ZERO
 ## 本拍是否希望触发一次冲刺。
 var wants_dash: bool = false
+## 是否启用共享飞控层（惯性速度补偿 + 边界向心牵引）。
+var use_steering: bool = true
+## 启用飞控层时是否叠加微弱向心牵引（冲刺锁头拍可置 false 以保证精确对准）。
+var apply_center_pull: bool = true
 
 ## —— 以下为可选调试字段，仅供 F3 可视化（AiDebugOverlay）使用 ——
 

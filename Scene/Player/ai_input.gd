@@ -34,12 +34,10 @@ const SNAPSHOT_BUFFER_LIMIT: int = 40
 
 ## 全部玩家所在的容器，由 main 注入。对手 = 里面另一个 Player。
 var players_container: Node2D
-## 可拾取物（Enemy）所在的容器，可选；纯 1v1 模式下为 null。
-var enemies_container: Node2D = null
 ## 场地范围（世界坐标，已内收留白），由 main 注入。
 var arena: Rect2 = Rect2()
 ## 本局共用随机源，由 main 注入并播种（同 seed 同结果，ROADMAP 第 4 节）。
-## 不经 main 的用法（tests/ai_smoke.gd）不注入：决策用 AiBrain 自建的
+## 不经 main 的用法（tests/ai_smoke.gd）不注入：决策用大脑自建的
 ## 随机种子，行为与以前一致。
 var rng: RandomNumberGenerator = null
 ## 决策日志，由 main 注入（一局一份文件，双方 AI 共用）。null = 不记。
@@ -51,7 +49,9 @@ var decision_log: AiDecisionLog = null
 var brain: AiBrainBase = null
 
 var _perception := AiPerception.new()
+var _flight_controller := AiFlightController.new()
 var _last_action := AiAction.new()
+var _last_thrust: Vector2 = Vector2.ZERO
 var _dash_pending: bool = false
 ## 快照缓冲，按 time 从旧到新排列。反应延迟靠回放实现。
 var _snapshots: Array[AiSnapshot] = []
@@ -72,7 +72,7 @@ func _ready() -> void:
 			"AiInput 缺 players_container 引用：由 main._make_input_source 按字段名注入")
 	_owner_player = owner_player
 
-	_perception.set_up(owner_player, players_container, enemies_container)
+	_perception.set_up(owner_player, players_container)
 	if brain == null:
 		brain = RuleBrain.new()
 	brain.reset(arena, rng, difficulty)
@@ -96,16 +96,22 @@ func _physics_process(delta: float) -> void:
 	_snapshots.append(_perception.build_snapshot(_ai_time))
 	_trim_snapshots()
 
-	var action := brain.decide(_snapshot_after_reaction_delay(), _ai_time - _last_brain_update_time)
+	var delayed_snap := _snapshot_after_reaction_delay()
+	var action := brain.decide(delayed_snap, _ai_time - _last_brain_update_time)
 	_last_action = action if action != null else AiAction.new()
+	if _last_action.use_steering:
+		_last_thrust = _flight_controller.compute_thrust(
+				delayed_snap, _last_action.move_direction, arena, _last_action.apply_center_pull)
+	else:
+		_last_thrust = _last_action.move_direction
 	if _last_action.wants_dash:
 		_dash_pending = true
 	_last_brain_update_time = _ai_time
 
 
-## InputSource 契约：回答"想去哪"。方向由决策在上一个感知拍算好，这里直读。
+## InputSource 契约：回答"想去哪"。方向由大脑与共享飞控层在上一个感知拍算好，这里直读。
 func get_movement_direction() -> Vector2:
-	return _last_action.move_direction
+	return _last_thrust
 
 
 ## InputSource 契约：回答"这一帧想不想冲刺"。一次性回答，取走即清零。

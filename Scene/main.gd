@@ -313,7 +313,7 @@ func _add_score(points: int, player_id: int) -> void:
 	label.text = "[center][wave freq=50 amp=80]%d" % [value]
 	await get_tree().create_timer(SCORE_POP_DURATION).timeout
 
-	if pop_id != _score_pop_id[slot]:
+	if not is_instance_valid(self) or not is_instance_valid(label) or pop_id != _score_pop_id[slot]:
 		return
 
 	label.text = "[center]%d" % [value]
@@ -370,7 +370,7 @@ func shake_camera() -> void:
 func _on_player_die(player_id: int, player_position: Vector2) -> void:
 	if _opponent == Opponent.AI_BRAWL:
 		shake_camera()
-		await get_tree().create_timer(BRAWL_RESPAWN_DELAY, true, true).timeout
+		await get_tree().create_timer(BRAWL_RESPAWN_DELAY, false, true).timeout
 		if is_instance_valid(self):
 			add_player(player_id)
 		return
