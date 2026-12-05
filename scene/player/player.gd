@@ -32,75 +32,26 @@ const DASH_COOLDOWN_DURATION: float = 2.0
 
 ## 冲刺瞬间的速度倍率（相对 max_speed）。
 const DASH_BOOST_SCALE: float = 2.0
+## 超频冲刺增益期间的冲刺速度倍率与冷却时长。
+const SUPER_DASH_BOOST_SCALE: float = 2.5
+const SUPER_DASH_COOLDOWN_DURATION: float = 0.55
+## 暴走超频增益期间的常规极速与转向加速度倍率。
+const OVERDRIVE_SPEED_SCALE: float = 1.38
+const OVERDRIVE_ACCEL_SCALE: float = 2.2
 ## 冲刺收尾时的速度倍率（相对 max_speed）。
 const DASH_RECOVER_SCALE: float = 0.2
 
-## 粒子材质模板：统一以 1P 的 .tres 作为唯一物理形态母版（速度、大小曲线、发散角等），
-## 所有队伍（1P/2P/3P+）均在此基础上应用专属多色渐变与色相漂移；
-## 原有 body2/head2/hit2.tres 保留在目录中备作参考。
-const BODY_MATERIAL_TEMPLATE := preload("res://scene/player/body1.tres")
-const HEAD_MATERIAL_TEMPLATE := preload("res://scene/player/head1.tres")
-const HIT_MATERIAL_TEMPLATE := preload("res://scene/player/hit1.tres")
-## 额外队伍（3P+）的主色表（供 F3 文本与受击粒子使用）：熔金、极光绿、星云紫、炽热橙。
-const EXTRA_TEAM_COLORS: Array[Color] = [
-	Color(1.0, 0.82, 0.15, 1.0),
-	Color(0.18, 0.95, 0.48, 1.0),
-	Color(0.78, 0.28, 1.0, 1.0),
-	Color(1.0, 0.45, 0.12, 1.0),
-]
-## 6 支预设队伍的手调多色渐变配置（1P/2P 完整还原原版 head1/head2 与 body1/body2 的华丽效果）：
-## - head_offsets / head_colors: 船头 3 色 Cubic 跨色相渐变
-## - body_color / body_hue_range: 船身底色与宽色相漂移区间
-const TEAM_PALETTES: Array[Dictionary] = [
-	# 1P：原版烈焰（暖橙 -> 烈红 -> 金黄）+ 宽色相炫彩尾迹
-	{
-		"head_offsets": [0.0, 0.398, 0.708],
-		"head_colors": [Color(0.82, 0.40959, 0.1886, 1.0), Color(0.94, 0.0, 0.0, 1.0), Color(0.969905, 0.721258, 0.0, 1.0)],
-		"body_color": Color(1.0, 1.0, 1.0, 1.0),
-		"body_hue_min": -0.95,
-		"body_hue_max": -0.60,
-	},
-	# 2P：原版冰晶（纯白 -> 亮青绿 -> 深海蓝）+ 宽色相炫彩尾迹
-	{
-		"head_offsets": [0.25, 0.663, 0.877],
-		"head_colors": [Color(1.0, 1.0, 1.0, 1.0), Color(0.0, 0.889435, 0.765671, 1.0), Color(0.000006, 0.506872, 0.660935, 1.0)],
-		"body_color": Color(1.0, 1.0, 1.0, 1.0),
-		"body_hue_min": 0.60,
-		"body_hue_max": 0.95,
-	},
-	# 3P：熔金日珥（白金 -> 琥珀金 -> 烈焰橙）
-	{
-		"head_offsets": [0.05, 0.45, 0.85],
-		"head_colors": [Color(1.0, 0.98, 0.84, 1.0), Color(1.0, 0.82, 0.12, 1.0), Color(0.95, 0.35, 0.05, 1.0)],
-		"body_color": Color(1.0, 0.92, 0.42, 1.0),
-		"body_hue_min": -0.14,
-		"body_hue_max": 0.10,
-	},
-	# 4P：极光翡翠（淡黄绿 -> 霓虹翠绿 -> 深青蓝）
-	{
-		"head_offsets": [0.05, 0.45, 0.85],
-		"head_colors": [Color(0.86, 1.0, 0.62, 1.0), Color(0.10, 0.95, 0.48, 1.0), Color(0.02, 0.52, 0.62, 1.0)],
-		"body_color": Color(0.45, 1.0, 0.65, 1.0),
-		"body_hue_min": -0.12,
-		"body_hue_max": 0.16,
-	},
-	# 5P：星云霓虹（亮粉白 -> 霓虹紫 -> 电光靛蓝）
-	{
-		"head_offsets": [0.05, 0.45, 0.85],
-		"head_colors": [Color(1.0, 0.78, 0.98, 1.0), Color(0.80, 0.22, 1.0, 1.0), Color(0.24, 0.34, 0.96, 1.0)],
-		"body_color": Color(0.90, 0.50, 1.0, 1.0),
-		"body_hue_min": -0.16,
-		"body_hue_max": 0.12,
-	},
-	# 6P：炽热珊瑚（明黄 -> 亮橙 -> 玫红）
-	{
-		"head_offsets": [0.05, 0.45, 0.85],
-		"head_colors": [Color(1.0, 0.94, 0.52, 1.0), Color(1.0, 0.46, 0.12, 1.0), Color(0.92, 0.12, 0.46, 1.0)],
-		"body_color": Color(1.0, 0.64, 0.36, 1.0),
-		"body_hue_min": -0.12,
-		"body_hue_max": 0.14,
-	},
-]
+## 粒子材质母版：所有队伍（1P/2P/3P+）统一以 1P 的手调 .tres 为母版，
+## 按黄金比例色轮（0.61803398875）做整体色相旋转（Hue-Shift）：
+## - 1P（偏移 0.0）完整保留原版烈焰红橙金；
+## - 2P+ 自动继承原版 Cubic 渐变冷暖跨度、纯白高光与宽色相流光尾迹，且任意人数永不撞色。
+const BODY_MATERIAL_TEMPLATE := preload("res://scene/player/materials/body1.tres")
+const HEAD_MATERIAL_TEMPLATE := preload("res://scene/player/materials/head1.tres")
+const HIT_MATERIAL_TEMPLATE := preload("res://scene/player/materials/hit1.tres")
+## 黄金比例共轭角：每新增一只船的色相都与前面所有船保持最大视觉分离。
+const GOLDEN_HUE_STEP: float = 0.61803398875
+## 1P 母版基准主色（用于按同一色相偏移推导所有队伍的 UI/信标颜色）。
+const BASE_TEAM_COLOR := Color(1.0, 0.18, 0.196, 1.0)
 
 ## 玩家编号：1 为 1P，2 为 2P。它决定三件事：用哪套材质、出生在左边还是右边、
 ## 信号里上报给 Main 的身份。读哪一组输入动作这件事归注入的输入源
@@ -127,6 +78,10 @@ var _is_dashing: bool = false
 var _is_dead: bool = false
 ## 冲刺剩余冷却时间（秒），走物理帧递减以保证同 seed 确定性。
 var _dash_cooldown_left: float = 0.0
+var _dash_cooldown_total: float = DASH_COOLDOWN_DURATION
+## 当前持有的所有增益（buff_type -> {"left": float, "duration": float}），支持同时叠加多种增益。
+var _active_buffs: Dictionary = {}
+var _buff_visual_time: float = 0.0
 
 # 最后一次真正移动的方向。冲刺取方向时如果速度为零、也没按方向键，就用它，
 # 否则"站着按冲刺"会静默失败。初值朝上，与头部初始朝向一致。
@@ -148,6 +103,18 @@ func _physics_process(delta: float) -> void:
 	if _dash_cooldown_left > 0.0 and not _is_dashing:
 		_dash_cooldown_left = maxf(_dash_cooldown_left - delta, 0.0)
 
+	if not _active_buffs.is_empty():
+		_buff_visual_time += delta
+		var expired: Array[int] = []
+		for btype in _active_buffs.keys():
+			var entry: Dictionary = _active_buffs[btype]
+			entry["left"] = maxf(float(entry["left"]) - delta, 0.0)
+			if float(entry["left"]) <= 0.0:
+				expired.append(int(btype))
+		for btype in expired:
+			_active_buffs.erase(btype)
+		queue_redraw()
+
 	# 冲刺判定轮询输入契约。wants_dash() 是一次性回答，而且必须放在
 	# 下面的提前返回之前问——否则冲刺或冷却期间按下的那一下不会被消费，
 	# 会憋到结束后突然冒出来一次迟到的冲刺。
@@ -163,7 +130,11 @@ func _physics_process(delta: float) -> void:
 		_update_combat_visuals()
 		return
 
-	velocity_component.accelerate_in_direction(input_source.get_movement_direction(), delta)
+	var has_overdrive := has_buff(Powerup.Type.OVERDRIVE)
+	var accel_scale := OVERDRIVE_ACCEL_SCALE if has_overdrive else 1.0
+	var speed_scale := OVERDRIVE_SPEED_SCALE if has_overdrive else 1.0
+	velocity_component.accelerate_in_direction(
+			input_source.get_movement_direction(), delta, accel_scale, speed_scale)
 	velocity_component.move(self)
 	_update_head_transform()
 	_update_combat_visuals()
@@ -202,7 +173,8 @@ func dash(direction: Vector2) -> void:
 		return
 
 	_is_dashing = true
-	velocity_component.velocity = direction * velocity_component.max_speed * DASH_BOOST_SCALE
+	var boost_scale := SUPER_DASH_BOOST_SCALE if has_buff(Powerup.Type.SUPER_DASH) else DASH_BOOST_SCALE
+	velocity_component.velocity = direction * velocity_component.max_speed * boost_scale
 	velocity_component.move(self)
 
 	# 两段计时放物理相位（create_timer 第三参）：SceneTreeTimer 默认按渲染帧的
@@ -221,7 +193,8 @@ func dash(direction: Vector2) -> void:
 		return
 
 	_is_dashing = false
-	_dash_cooldown_left = DASH_COOLDOWN_DURATION
+	_dash_cooldown_total = SUPER_DASH_COOLDOWN_DURATION if has_buff(Powerup.Type.SUPER_DASH) else DASH_COOLDOWN_DURATION
+	_dash_cooldown_left = _dash_cooldown_total
 
 
 ## 播放一次受击粒子。粒子是 one_shot，restart() 会从头再放一次。
@@ -245,9 +218,68 @@ func is_lethal() -> bool:
 	return not _is_dead
 
 
-## 当前是否处于无敌状态：冲刺期间（含爆发与收尾段）免疫撞击伤害。
+## 当前是否处于无敌状态：冲刺期间或持有护盾增益时免疫撞击伤害。
 func is_invulnerable() -> bool:
-	return _is_dashing
+	return _is_dashing or has_buff(Powerup.Type.SHIELD)
+
+
+## 施加场地增益球效果（支持多种增益同时叠加；同名增益刷新时长；超频冲刺立即清空当前冷却）。
+func apply_buff(buff_type: int, duration: float) -> void:
+	if _is_dead or buff_type == Powerup.Type.NONE:
+		return
+	var dur := maxf(duration, 0.1)
+	_active_buffs[buff_type] = {"left": dur, "duration": dur}
+	if buff_type == Powerup.Type.SUPER_DASH:
+		_dash_cooldown_left = 0.0
+	queue_redraw()
+
+
+func has_buff(buff_type: int) -> bool:
+	return not _is_dead and _active_buffs.has(buff_type)
+
+
+func get_buff_mask() -> int:
+	if _is_dead or _active_buffs.is_empty():
+		return 0
+	var mask := 0
+	for btype in _active_buffs.keys():
+		mask |= Powerup.bit_for(int(btype))
+	return mask
+
+
+func get_buff_ratio(buff_type: int) -> float:
+	if _is_dead or not _active_buffs.has(buff_type):
+		return 0.0
+	var entry: Dictionary = _active_buffs[buff_type]
+	return clampf(float(entry["left"]) / maxf(float(entry["duration"]), 0.01), 0.0, 1.0)
+
+
+func get_dash_cooldown_ratio() -> float:
+	if _dash_cooldown_left <= 0.0:
+		return 0.0
+	return clampf(_dash_cooldown_left / maxf(_dash_cooldown_total, 0.01), 0.0, 1.0)
+
+
+## 同心多层光环展示所有同时持有的增益（每种增益独立颜色、半径与剩余时间圆弧）。
+func _draw() -> void:
+	if _is_dead or _active_buffs.is_empty():
+		return
+	var pulse := 0.85 + 0.15 * sin(_buff_visual_time * 8.0)
+	var ring_idx := 0
+	for btype in [Powerup.Type.SUPER_DASH, Powerup.Type.SHIELD, Powerup.Type.OVERDRIVE]:
+		if not _active_buffs.has(btype):
+			continue
+		var col := Powerup.color_for(btype)
+		var ratio := get_buff_ratio(btype)
+		var radius := 22.0 + float(ring_idx) * 6.0
+		var arc_col := col.lerp(Color.WHITE, 0.30)
+		arc_col.a = 0.88 * pulse
+		draw_arc(Vector2.ZERO, radius, -PI * 0.5, -PI * 0.5 + TAU * ratio, 32, arc_col, 2.2, true)
+		if btype == Powerup.Type.SHIELD:
+			var fill := col
+			fill.a = 0.13 * pulse
+			draw_circle(Vector2.ZERO, radius - 2.0, fill)
+		ring_idx += 1
 
 
 ## 冲刺剩余冷却秒数（0.0 表示冲刺就绪且机动未受惩罚）。
@@ -277,11 +309,13 @@ func _update_combat_visuals() -> void:
 		head.speed_scale = 1.0
 
 
-## 进入死亡流程。幂等：已死或处于冲刺无敌期时直接忽略。
+## 进入死亡流程。幂等：已死或处于无敌期（冲刺/护盾）时直接忽略。
 func die() -> void:
-	if _is_dead or _is_dashing:
+	if _is_dead or is_invulnerable():
 		return
 	_is_dead = true
+	_active_buffs.clear()
+	queue_redraw()
 
 	# 关掉自己的判定区，自己不再造成伤害（物理信号回调期需延迟修改）。
 	inspector.set_deferred("monitoring", false)
@@ -301,76 +335,66 @@ func die() -> void:
 		queue_free()
 
 
-## 按队伍挂上对应颜色的粒子材质：全员统一基于单套物理母版 .tres，
-## 颜色套用手调多色 Cubic 渐变与色相漂移（1P/2P 完整还原原版华丽渐变）。
+## 按队伍挂上对应颜色的粒子材质：
+## 全部队伍统一基于 1P 手调母版做黄金比例色相旋转（1P 偏移为 0，直接复用原版母版）。
 func _apply_team_materials() -> void:
-	var color := Player.team_color(player_id)
-	var palette := _palette_for_player(player_id)
-	body.process_material = _make_tinted_body_material(palette)
-	head.process_material = _make_tinted_head_material(palette)
-	hit.process_material = _make_tinted_hit_material(color)
+	var shift := Player.hue_shift_for_player(player_id)
+	if is_zero_approx(shift):
+		body.process_material = BODY_MATERIAL_TEMPLATE
+		head.process_material = HEAD_MATERIAL_TEMPLATE
+		hit.process_material = HIT_MATERIAL_TEMPLATE
+		return
+	body.process_material = _hue_shift_body_material(BODY_MATERIAL_TEMPLATE, shift)
+	head.process_material = _hue_shift_ramp_material(HEAD_MATERIAL_TEMPLATE, shift)
+	hit.process_material = _hue_shift_ramp_material(HIT_MATERIAL_TEMPLATE, shift)
 
 
-## 按玩家编号返回队伍主色（1P 红、2P 青、3P+ 霓虹色表，超出后黄金比例 HSV），供受击与 HUD 共用。
+## 按玩家编号返回黄金比例色相偏移（1P = 0.0，2P+ 均匀打散整个色轮）。
+static func hue_shift_for_player(id: int) -> float:
+	return fposmod(float(maxi(id - 1, 0)) * GOLDEN_HUE_STEP, 1.0)
+
+
+## 按玩家编号返回队伍主色（与粒子 Hue-Shift 严格同步），供拔河条、信标与 HUD 共用。
 static func team_color(id: int) -> Color:
-	if id == 1:
-		return Color(1.0, 0.18, 0.196, 1.0)
-	if id == 2:
-		return Color(0.0, 0.62, 0.737, 1.0)
-	var idx := id - 3
-	if idx >= 0 and idx < EXTRA_TEAM_COLORS.size():
-		return EXTRA_TEAM_COLORS[idx]
-	return Color.from_hsv(fmod(float(id) * 0.61803398875, 1.0), 0.85, 1.0)
+	var shift := Player.hue_shift_for_player(id)
+	return Color.from_hsv(fposmod(BASE_TEAM_COLOR.h + shift, 1.0), BASE_TEAM_COLOR.s, BASE_TEAM_COLOR.v, 1.0)
 
 
-func _palette_for_player(id: int) -> Dictionary:
-	var idx := id - 1
-	if idx >= 0 and idx < TEAM_PALETTES.size():
-		return TEAM_PALETTES[idx]
-	var base := Player.team_color(id)
-	var h := base.h
-	return {
-		"head_offsets": [0.05, 0.45, 0.85],
-		"head_colors": [
-			Color.from_hsv(fposmod(h - 0.07, 1.0), 0.45, 1.0),
-			base,
-			Color.from_hsv(fposmod(h + 0.10, 1.0), 0.95, 0.78),
-		],
-		"body_color": base.lerp(Color.WHITE, 0.2),
-		"body_hue_min": -0.14,
-		"body_hue_max": 0.14,
-	}
-
-
-func _make_tinted_body_material(palette: Dictionary) -> ParticleProcessMaterial:
-	var mat := BODY_MATERIAL_TEMPLATE.duplicate() as ParticleProcessMaterial
-	mat.color = palette["body_color"]
-	mat.hue_variation_min = palette["body_hue_min"]
-	mat.hue_variation_max = palette["body_hue_max"]
+## 对船身母版做整体色相平移：保留原版宽色相漂移范围的跨度，仅整体旋转到目标色域。
+func _hue_shift_body_material(template: ParticleProcessMaterial, hue_shift: float) -> ParticleProcessMaterial:
+	var mat := template.duplicate() as ParticleProcessMaterial
+	var span := template.hue_variation_max - template.hue_variation_min
+	var center := fposmod((template.hue_variation_min + template.hue_variation_max) * 0.5 + hue_shift, 1.0)
+	if center > 0.5:
+		center -= 1.0
+	mat.hue_variation_min = clampf(center - span * 0.5, -1.0, 1.0)
+	mat.hue_variation_max = clampf(center + span * 0.5, -1.0, 1.0)
 	return mat
 
 
-func _make_tinted_head_material(palette: Dictionary) -> ParticleProcessMaterial:
-	var mat := HEAD_MATERIAL_TEMPLATE.duplicate() as ParticleProcessMaterial
-	var grad := Gradient.new()
-	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
-	var offsets := PackedFloat32Array()
-	for o in palette["head_offsets"]:
-		offsets.append(float(o))
-	var colors := PackedColorArray()
-	for c in palette["head_colors"]:
-		colors.append(c)
-	grad.offsets = offsets
-	grad.colors = colors
-	var ramp := GradientTexture1D.new()
-	ramp.gradient = grad
-	mat.color_ramp = ramp
-	return mat
-
-
-func _make_tinted_hit_material(color: Color) -> ParticleProcessMaterial:
-	var mat := HIT_MATERIAL_TEMPLATE.duplicate() as ParticleProcessMaterial
-	mat.color = color
+## 对带 color_ramp 的母版（Head / Hit）做色相整体旋转：
+## 保留每个色标的原始饱和度 S、明度 V 与 Cubic 插值，只旋转色相 H，原汁原味复刻手调渐变质感。
+func _hue_shift_ramp_material(template: ParticleProcessMaterial, hue_shift: float) -> ParticleProcessMaterial:
+	var mat := template.duplicate() as ParticleProcessMaterial
+	mat.color = Color.WHITE
+	if template.color_ramp is GradientTexture1D:
+		var src_tex := template.color_ramp as GradientTexture1D
+		if src_tex.gradient != null:
+			var src_grad := src_tex.gradient
+			var new_grad := Gradient.new()
+			new_grad.interpolation_mode = src_grad.interpolation_mode
+			new_grad.offsets = src_grad.offsets.duplicate()
+			var shifted_colors := PackedColorArray()
+			for c in src_grad.colors:
+				if c.s < 0.02:
+					# 纯白/中性灰高光点保持原样，不染色。
+					shifted_colors.append(c)
+				else:
+					shifted_colors.append(Color.from_hsv(fposmod(c.h + hue_shift, 1.0), c.s, c.v, c.a))
+			new_grad.colors = shifted_colors
+			var new_tex := GradientTexture1D.new()
+			new_tex.gradient = new_grad
+			mat.color_ramp = new_tex
 	return mat
 
 

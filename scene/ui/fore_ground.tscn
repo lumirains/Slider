@@ -7,10 +7,10 @@
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_08brd"]
 shader = ExtResource("1_lj84v")
 shader_parameter/overlay = true
-shader_parameter/scanlines_opacity = 0.14
+shader_parameter/scanlines_opacity = 0.24
 shader_parameter/scanlines_width = 0.22
 shader_parameter/grille_opacity = 0.045
-shader_parameter/resolution = Vector2(640, 360)
+shader_parameter/resolution = Vector2(426, 240)
 shader_parameter/pixelate = false
 shader_parameter/roll = true
 shader_parameter/roll_speed = 2.0

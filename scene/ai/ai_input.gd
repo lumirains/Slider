@@ -59,7 +59,12 @@ var _snapshots: Array[AiSnapshot] = []
 ## 所以反应延迟不会被暂停菜单"烧掉"。
 var _ai_time: float = 0.0
 var _frames_until_refresh: int = 0
+var _frames_since_refresh: int = 0
 var _last_brain_update_time: float = 0.0
+## 两次感知计算点之间的连续插值缓冲（让 F3 观察目标点平滑滑动而非每 3 帧跳变）。
+var _prev_target_point: Vector2 = Vector2.ZERO
+var _next_target_point: Vector2 = Vector2.ZERO
+var _has_interp_target: bool = false
 ## 挂着本输入源的玩家（构造时的父子关系），日志行的 P 编号取它的 player_id。
 var _owner_player: Player
 
@@ -84,6 +89,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_ai_time += delta
+	_frames_since_refresh = mini(_frames_since_refresh + 1, PERCEPTION_INTERVAL_FRAMES)
 
 	_frames_until_refresh -= 1
 	if _frames_until_refresh > 0:
@@ -99,6 +105,15 @@ func _physics_process(delta: float) -> void:
 	var delayed_snap := _snapshot_after_reaction_delay()
 	var action := brain.decide(delayed_snap, _ai_time - _last_brain_update_time)
 	_last_action = action if action != null else AiAction.new()
+	if _last_action.has_debug_points:
+		if not _has_interp_target:
+			_prev_target_point = _last_action.target_point
+			_next_target_point = _last_action.target_point
+			_has_interp_target = true
+		else:
+			_prev_target_point = debug_target_point()
+			_next_target_point = _last_action.target_point
+		_frames_since_refresh = 0
 	if _last_action.use_steering:
 		_last_thrust = _flight_controller.compute_thrust(
 				delayed_snap, _last_action.move_direction, arena, _last_action.apply_center_pull)
@@ -167,9 +182,12 @@ func debug_has_points() -> bool:
 	return _last_action.has_debug_points
 
 
-## 当前导航目标点。
+## 当前导航目标点：在每两个大脑计算拍之间按物理帧连续 lerp，消除 F3 阶梯跳变。
 func debug_target_point() -> Vector2:
-	return _last_action.target_point
+	if not _has_interp_target:
+		return _last_action.target_point
+	var t := clampf(float(_frames_since_refresh) / float(PERCEPTION_INTERVAL_FRAMES), 0.0, 1.0)
+	return _prev_target_point.lerp(_next_target_point, t)
 
 
 ## 预测接触点（对手预计所在位置）。

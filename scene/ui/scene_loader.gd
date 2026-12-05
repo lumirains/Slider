@@ -45,4 +45,7 @@ func cover() -> bool:
 func change_to(scene_path: String) -> void:
 	if not await cover():
 		return
+	Engine.time_scale = 1.0
+	if ForeGround != null and ForeGround.has_method("reset_effects"):
+		ForeGround.reset_effects()
 	get_tree().change_scene_to_file(scene_path)

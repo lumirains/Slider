@@ -1,7 +1,7 @@
-## 对局内自定义四芒星鼠标光标：兼具方向指示与冲刺冷却 Juicy 反馈。
+## 对局内自定义四芒星鼠标光标：纯鼠标操控方向指示 + 冲刺冷却 Juicy 反馈。
 ##
 ## 负责：
-## - 鼠标操控时跟随鼠标位置；键盘/手柄操控时平滑贴附在 1P 船头
+## - 始终跟随鼠标位置绘制高对比度四芒星图标
 ## - 冲刺冷却期间加速旋转并绘制充能进度弧；冷却完成瞬间触发弹簧 Bounce + 扩散波纹 + 闪光
 ## - 暂停（get_tree().paused）或纯 AI 看海模式自动隐藏
 class_name MouseCursor
@@ -10,12 +10,10 @@ extends CanvasLayer
 ## 四芒星外尖半径与内凹半径（px）。
 const OUTER_RADIUS: float = 13.0
 const INNER_RADIUS: float = 3.6
-## 平时与冷却期间的旋转角速度（rad/s）：充能期间从快转逐渐加速到极速，就绪瞬间 Bounce 定格。
+## 平时与冷却期间的旋转角速度（rad/s）：充能期间适度提速，就绪瞬间 Bounce 定格。
 const IDLE_ROTATION_SPEED: float = 0.95
-const COOLDOWN_ROT_MIN: float = 11.0
-const COOLDOWN_ROT_MAX: float = 18.5
-## 键盘模式贴附船头的平滑插值速率（1/s）。
-const DOCK_LERP_SPEED: float = 22.0
+const COOLDOWN_ROT_MIN: float = 4.2
+const COOLDOWN_ROT_MAX: float = 6.8
 
 const FILL_COLOR := Color(0.98, 0.96, 0.92, 0.95)
 const COOLDOWN_FILL_COLOR := Color(0.82, 0.80, 0.86, 0.80)
@@ -31,7 +29,6 @@ var players_container: Node2D = null
 var _star_node: _StarReticle = null
 var _active: bool = false
 var _was_cooling: bool = false
-var _has_pos: bool = false
 
 
 func _ready() -> void:
@@ -45,7 +42,6 @@ func _ready() -> void:
 func set_active(enabled: bool) -> void:
 	_active = enabled
 	_was_cooling = false
-	_has_pos = false
 	_sync_visibility()
 
 
@@ -55,35 +51,14 @@ func _process(delta: float) -> void:
 		return
 
 	var p1 := _find_human_player()
-	var use_mouse := true
-	var cooldown_left := 0.0
-	if p1 != null:
-		if p1.input_source is HumanInput:
-			use_mouse = (p1.input_source as HumanInput).is_using_mouse()
-		cooldown_left = p1.get_dash_cooldown_left()
-
+	var cooldown_left := p1.get_dash_cooldown_left() if p1 != null else 0.0
 	var is_cooling := cooldown_left > 0.0
 	if _was_cooling and not is_cooling and p1 != null and not p1.is_dead():
 		_star_node.trigger_ready_bounce()
 	_was_cooling = is_cooling
 
-	if not use_mouse and (p1 == null or p1.is_dead()):
-		_star_node.visible = false
-		return
 	_star_node.visible = true
-
-	var target_pos: Vector2
-	if use_mouse:
-		target_pos = get_viewport().get_mouse_position()
-		_star_node.global_position = target_pos
-	else:
-		target_pos = p1.head.get_global_transform_with_canvas().origin
-		if not _has_pos:
-			_star_node.global_position = target_pos
-		else:
-			var t := 1.0 - exp(-DOCK_LERP_SPEED * delta)
-			_star_node.global_position = _star_node.global_position.lerp(target_pos, t)
-	_has_pos = true
+	_star_node.global_position = get_viewport().get_mouse_position()
 
 	var cd_ratio := clampf(cooldown_left / Player.DASH_COOLDOWN_DURATION, 0.0, 1.0)
 	_star_node.step(delta, is_cooling, cd_ratio)

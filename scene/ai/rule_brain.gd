@@ -72,9 +72,9 @@ const DWELL_JITTER_MAX: float = 0.18
 const DASH_RANGE_FACTOR_MIN: float = 0.78
 const DASH_RANGE_FACTOR_MAX: float = 1.15
 ## 目标点平滑插值速率（1/s）：避免状态切换或巡航换点时目标点瞬间跳动。
-const TARGET_LERP_SPEED: float = 9.0
+const TARGET_LERP_SPEED: float = 5.5
 ## 紧急闪避时的目标点平滑插值速率（1/s）：比常规状态更快响应，防止躲冲刺慢半拍。
-const TARGET_EVADE_LERP_SPEED: float = 18.0
+const TARGET_EVADE_LERP_SPEED: float = 12.0
 
 ## 状态名表，给调试可视化（F3）与日志用，键与 State 一一对应。
 const STATE_NAMES := {

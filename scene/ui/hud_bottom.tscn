@@ -1,0 +1,122 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scene/ui/hud_bottom.gd" id="1_hudbot"]
+[ext_resource type="FontFile" path="res://assets/fonts/NixieOne-Regular.ttf" id="2_nixie"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_capsule"]
+content_margin_left = 18.0
+content_margin_top = 4.0
+content_margin_right = 18.0
+content_margin_bottom = 4.0
+bg_color = Color(0.05, 0.04, 0.09, 0.72)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.92, 0.88, 0.96, 0.35)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_frame"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.04, 0.03, 0.07, 0.82)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.92, 0.88, 0.96, 0.34)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_mask"]
+bg_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="HudBottom" type="MarginContainer"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -84.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 56
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 56
+theme_override_constants/margin_bottom = 22
+script = ExtResource("1_hudbot")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 7
+alignment = 2
+
+[node name="TimerRow" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="LeftRule" type="ColorRect" parent="Layout/TimerRow"]
+custom_minimum_size = Vector2(40, 2)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.92, 0.88, 0.96, 0.28)
+
+[node name="TimerCapsule" type="PanelContainer" parent="Layout/TimerRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_capsule")
+
+[node name="TimeLabel" type="Label" parent="Layout/TimerRow/TimerCapsule"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.84, 0.92, 0.90)
+theme_override_fonts/font = ExtResource("2_nixie")
+theme_override_font_sizes/font_size = 24
+text = "0:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RightRule" type="ColorRect" parent="Layout/TimerRow"]
+custom_minimum_size = Vector2(40, 2)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.92, 0.88, 0.96, 0.28)
+
+[node name="BarFrame" type="PanelContainer" parent="Layout"]
+custom_minimum_size = Vector2(0, 19)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar_frame")
+
+[node name="BarMask" type="PanelContainer" parent="Layout/BarFrame"]
+clip_children = 1
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar_mask")
+
+[node name="BarCanvas" type="Control" parent="Layout/BarFrame/BarMask"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="FxLayer" type="Control" parent="Layout/BarFrame/BarMask"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2

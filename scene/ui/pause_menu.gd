@@ -34,5 +34,8 @@ func back_to_game() -> void:
 
 func back_to_menu() -> void:
 	get_tree().paused = false
+	Engine.time_scale = 1.0
+	if ForeGround != null and ForeGround.has_method("reset_effects"):
+		ForeGround.reset_effects()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	SceneLoader.change_to("res://scene/ui/main_menu.tscn")

@@ -17,12 +17,12 @@ extends AudioStreamPlayer
 
 ## 歌单：新歌在末尾追加即可，每轮播放前会基于它随机洗牌生成播放队列。
 const PLAYLIST: Array[AudioStream] = [
-	preload("res://assets/Circuit Duel.mp3"),
-	preload("res://assets/Orbital Glide.mp3"),
-	preload("res://assets/Zero-G Duel.mp3"),
-	preload("res://assets/Systems Online.mp3"),
-	preload("res://assets/Deep Space Drift.mp3"),
-	preload("res://assets/Silent Standoff.mp3"),
+	preload("res://assets/audio/Circuit Duel.mp3"),
+	preload("res://assets/audio/Orbital Glide.mp3"),
+	preload("res://assets/audio/Zero-G Duel.mp3"),
+	preload("res://assets/audio/Systems Online.mp3"),
+	preload("res://assets/audio/Deep Space Drift.mp3"),
+	preload("res://assets/audio/Silent Standoff.mp3"),
 ]
 
 @onready var timer: Timer = $Timer

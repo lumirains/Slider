@@ -37,6 +37,8 @@ uniform bool clip_warp = false;
 
 uniform float vignette_intensity = 0.4;
 uniform float vignette_opacity : hint_range(0.0, 1.0) = 0.5;
+// 额外去色/降饱和度（0 = 正常，1 = 全灰），用于人类玩家等待复活期间的氛围压抑。
+uniform float desaturate : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -119,10 +121,12 @@ void fragment() {
 
 	col = clamp(col * brightness, 0.0, 1.0);
 
-	// 水平扫描线
+	// 水平扫描线：直接按屏幕物理像素行（FRAGCOORD.y）4px 周期平滑余弦采样，
+	// 保证左右 100% 水平贯通，彻底消除桶形畸变下屏幕中央的摩尔纹分裂。
 	float scan = 1.0;
 	if (scanlines_opacity > 0.0) {
-		scan = smoothstep(scanlines_width, scanlines_width + 0.5, abs(sin(uv.y * resolution.y * PI)));
+		float wave = 0.5 + 0.5 * cos(FRAGCOORD.y * (TAU / 4.0));
+		scan = smoothstep(scanlines_width, min(scanlines_width + 0.45, 1.0), wave);
 		col = mix(col, col * scan, scanlines_opacity);
 	}
 
@@ -150,6 +154,12 @@ void fragment() {
 		col = mix(col, vec3(luma), 0.5);
 		float pivot = pow(0.5, 2.2);
 		col = (col - vec3(pivot)) * 1.2 + vec3(pivot);
+	}
+
+	// 额外去色（人类被击杀等待复活期间降低饱和度）
+	if (desaturate > 0.001) {
+		float gray = dot(col, vec3(0.299, 0.587, 0.114));
+		col = mix(col, vec3(gray), desaturate);
 	}
 
 	float out_alpha = clip_warp ? mask : 1.0;
