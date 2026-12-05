@@ -54,6 +54,10 @@ static func bit_for(type: int) -> int:
 	return 0
 
 
+func is_collectible() -> bool:
+	return not _collected
+
+
 func _ready() -> void:
 	_apply_buff_tint()
 	body_entered.connect(_on_body_entered)

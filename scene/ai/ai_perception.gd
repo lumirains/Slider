@@ -35,6 +35,7 @@ const POINT_BLANK_DISTANCE: float = 150.0
 
 var _owner: Player
 var _players_container: Node2D
+var _powerups_container: Node2D = null
 
 # 感知的记忆：对手死亡/缺席窗口内，快照靠它们续写"最后目击"。
 var _last_opponent_position: Vector2 = Vector2.ZERO
@@ -43,9 +44,10 @@ var _last_opponent_facing: Vector2 = Vector2.UP
 
 
 ## 注入引用。仅由 AiInput._ready 调用。
-func set_up(owner_player: Player, players_container: Node2D) -> void:
+func set_up(owner_player: Player, players_container: Node2D, powerups_container: Node2D = null) -> void:
 	_owner = owner_player
 	_players_container = players_container
+	_powerups_container = powerups_container
 
 
 func build_snapshot(now: float) -> AiSnapshot:
@@ -65,6 +67,12 @@ func build_snapshot(now: float) -> AiSnapshot:
 		_observe_opponent(opponent, snap)
 	else:
 		_observe_absent_opponent(snap)
+
+	var orb := _nearest_powerup()
+	if orb != null:
+		snap.has_powerup = true
+		snap.powerup_position = orb.global_position
+		snap.powerup_distance = snap.self_position.distance_to(orb.global_position)
 
 	return snap
 
@@ -161,3 +169,22 @@ func _is_on_opponent_dash_path(self_position: Vector2, opponent_position: Vector
 		return true
 
 	return absf(opponent_facing.angle_to(to_self)) <= THREAT_HALF_ANGLE
+
+
+## 查找场地中距离自己最近的可拾取增益球。
+func _nearest_powerup() -> Powerup:
+	if _powerups_container == null or not is_instance_valid(_powerups_container):
+		return null
+	var best: Powerup = null
+	var best_dist := INF
+	for child in _powerups_container.get_children():
+		if not (child is Powerup):
+			continue
+		var orb := child as Powerup
+		if not orb.is_collectible():
+			continue
+		var d := _owner.global_position.distance_to(orb.global_position)
+		if d < best_dist:
+			best = orb
+			best_dist = d
+	return best

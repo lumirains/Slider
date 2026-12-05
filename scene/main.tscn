@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://dmusdxi7gpik6"]
+[gd_scene load_steps=9 format=3 uid="uid://dmusdxi7gpik6"]
 
 [ext_resource type="Script" uid="uid://c08gu36inmer8" path="res://scene/main.gd" id="1_1uxxj"]
 [ext_resource type="PackedScene" uid="uid://c21lyvai7welo" path="res://scene/ui/back_ground.tscn" id="1_4q8kg"]
@@ -8,7 +8,6 @@
 [ext_resource type="PackedScene" uid="uid://bqo5m5swcbnf8" path="res://scene/ui/time_component.tscn" id="6_i5sv4"]
 [ext_resource type="PackedScene" uid="uid://uwl63ofvgswb" path="res://scene/ui/mode_choose.tscn" id="10_4vsge"]
 [ext_resource type="PackedScene" path="res://scene/ui/hud_bottom.tscn" id="11_hudbot"]
-[ext_resource type="FontFile" path="res://assets/fonts/NixieOne-Regular.ttf" id="12_nixie"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_1uxxj")
@@ -59,7 +58,6 @@ pivot_offset = Vector2(49.5, 38.5)
 size_flags_horizontal = 4
 theme = ExtResource("5_it001")
 theme_override_colors/font_color = Color(5.77569e-07, 0.620457, 0.736316, 1)
-theme_override_fonts/font = ExtResource("12_nixie")
 text = "5.2"
 
 [node name="Information" type="CanvasLayer" parent="."]

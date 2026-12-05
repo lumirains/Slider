@@ -53,6 +53,11 @@ var opponent_is_lethal: bool = false
 ## 自己是否处于对手冲刺路径上（对手顶头高速瞄着我，或贴脸朝向我）。
 var in_opponent_dash_path: bool = false
 
+## 场地内最近的可拾取增益球。
+var has_powerup: bool = false
+var powerup_position: Vector2 = Vector2.ZERO
+var powerup_distance: float = INF
+
 
 ## 双方的实时距离。没看见对手时是"到最后目击位置"的距离。
 func opponent_distance() -> float:

@@ -240,6 +240,7 @@ func _make_input_source(player_id: int) -> InputSource:
 	# 对手节点由 AI 每拍从容器现取，不缓存，1P 复活换节点后自动跟上。
 	var ai_input := AiInput.new()
 	ai_input.players_container = players
+	ai_input.powerups_container = _powerup_spawner
 	ai_input.arena = _arena_rect()
 	ai_input.rng = match_rng
 	ai_input.decision_log = decision_log
@@ -290,6 +291,10 @@ func _rebind_input_source(player: Player) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# 模式选择面板尚未关闭时，ESC 交给 ModeChoose 直接退回主菜单，不弹暂停菜单。
+	if is_instance_valid(mode_choose):
+		return
+
 	if event.is_action_pressed("pause") or event.is_action_pressed("exit"):
 		# 暂停菜单只能有一层。没有这个检查时快速按两下 ESC/Space
 		# 会叠出两个暂停菜单，关掉一个还剩一个。

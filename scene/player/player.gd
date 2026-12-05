@@ -35,9 +35,9 @@ const DASH_BOOST_SCALE: float = 2.0
 ## 超频冲刺增益期间的冲刺速度倍率与冷却时长。
 const SUPER_DASH_BOOST_SCALE: float = 2.5
 const SUPER_DASH_COOLDOWN_DURATION: float = 0.55
-## 暴走超频增益期间的常规极速与转向加速度倍率。
-const OVERDRIVE_SPEED_SCALE: float = 1.38
-const OVERDRIVE_ACCEL_SCALE: float = 2.2
+## 暴走超频增益期间的常规极速与转向加速度倍率（温和提速，保持可控手感）。
+const OVERDRIVE_SPEED_SCALE: float = 1.22
+const OVERDRIVE_ACCEL_SCALE: float = 1.50
 ## 冲刺收尾时的速度倍率（相对 max_speed）。
 const DASH_RECOVER_SCALE: float = 0.2
 

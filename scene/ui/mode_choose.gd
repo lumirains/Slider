@@ -49,6 +49,16 @@ func _ready() -> void:
 	_refresh_labels()
 
 
+func _input(event: InputEvent) -> void:
+	if _is_starting:
+		return
+	if event.is_action_pressed("exit"):
+		_is_starting = true
+		get_tree().root.set_input_as_handled()
+		get_tree().paused = false
+		SceneLoader.change_to("res://scene/ui/main_menu.tscn")
+
+
 func _on_ai_opponent_pressed() -> void:
 	_selected_opponent = Opponent.AI
 	_refresh_labels()

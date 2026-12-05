@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://ddp4ogxui6c0r"
-path="res://.godot/imported/NixieOne-Regular.ttf-83d5dd210e5cfdde3a93d11f753c2898.fontdata"
+uid="uid://bfpq5shjpsrmg"
+path="res://.godot/imported/SpaceMono-Bold.ttf-3a062e9ea12aa6cd0b835bed0edddf8e.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/NixieOne-Regular.ttf"
-dest_files=["res://.godot/imported/NixieOne-Regular.ttf-83d5dd210e5cfdde3a93d11f753c2898.fontdata"]
+source_file="res://assets/fonts/SpaceMono-Bold.ttf"
+dest_files=["res://.godot/imported/SpaceMono-Bold.ttf-3a062e9ea12aa6cd0b835bed0edddf8e.fontdata"]
 
 [params]
 

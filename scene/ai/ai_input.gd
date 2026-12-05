@@ -34,6 +34,8 @@ const SNAPSHOT_BUFFER_LIMIT: int = 40
 
 ## 全部玩家所在的容器，由 main 注入。对手 = 里面另一个 Player。
 var players_container: Node2D
+## 场地增益球容器（PowerupSpawner），可选；由 main 注入，供 AI 主动争夺增益球。
+var powerups_container: Node2D = null
 ## 场地范围（世界坐标，已内收留白），由 main 注入。
 var arena: Rect2 = Rect2()
 ## 本局共用随机源，由 main 注入并播种（同 seed 同结果，ROADMAP 第 4 节）。
@@ -77,7 +79,7 @@ func _ready() -> void:
 			"AiInput 缺 players_container 引用：由 main._make_input_source 按字段名注入")
 	_owner_player = owner_player
 
-	_perception.set_up(owner_player, players_container)
+	_perception.set_up(owner_player, players_container, powerups_container)
 	if brain == null:
 		brain = RuleBrain.new()
 	brain.reset(arena, rng, difficulty)

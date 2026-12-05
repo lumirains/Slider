@@ -130,11 +130,11 @@ void fragment() {
 		col = mix(col, col * scan, scanlines_opacity);
 	}
 
-	// 滚动噪点带
+	// 滚动噪点带：streak 仅按纵向 uv.y 采样，彻底消除 uv.x*2.0 在屏幕中央 x=0.5 处的硬接缝分裂
 	if (noise_opacity > 0.0) {
-		float streak = smoothstep(0.4, 0.5, smooth_noise(uv * vec2(2.0, 200.0) + vec2(10.0, TIME * noise_speed)));
-		float grain = hash21(floor(uv * resolution) + vec2(TIME * 37.0, 0.0));
-		float n = band * streak * scan * clamp(grain + 0.3, 0.0, 1.0);
+		float streak = smoothstep(0.32, 0.68, smooth_noise(vec2(10.0, uv.y * 110.0 + TIME * noise_speed)));
+		float grain = hash21(floor(vec2(base_uv.x * 640.0, FRAGCOORD.y)) + vec2(TIME * 37.0, 0.0));
+		float n = band * streak * scan * clamp(grain + 0.35, 0.0, 1.0);
 		col = clamp(mix(col, col + vec3(n), noise_opacity), 0.0, 1.0);
 	}
 

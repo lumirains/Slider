@@ -5,7 +5,7 @@ extends PanelContainer
 
 const BODY_MAT := preload("res://scene/player/materials/body1.tres")
 const HEAD_MAT := preload("res://scene/player/materials/head1.tres")
-const DEMO_FONT := preload("res://assets/fonts/NovaMono-Regular.ttf")
+const DEMO_FONT := preload("res://assets/fonts/SpaceMono-Bold.ttf")
 
 var _canvas: _DemoCanvas = null
 

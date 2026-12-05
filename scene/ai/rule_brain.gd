@@ -365,6 +365,8 @@ func _state_target_point(snap: AiSnapshot) -> Vector2:
 
 	match _state:
 		State.APPROACH:
+			if _should_contest_powerup(snap):
+				return snap.powerup_position
 			if not snap.opponent_is_alive:
 				return _patrol_target_point(snap)
 			if not _ever_seen:
@@ -382,6 +384,19 @@ func _state_target_point(snap: AiSnapshot) -> Vector2:
 			return _evade_point(snap)
 
 	return _arena_center()
+
+
+## 判断当前是否值得转向去抢夺场上的增益球：
+## - 对手已死时顺手全收；
+## - 增益球在 420px 内且比对手更近，或自己正处于冲刺冷却期且在 540px 内，果断去抢。
+func _should_contest_powerup(snap: AiSnapshot) -> bool:
+	if not snap.has_powerup:
+		return false
+	if not snap.opponent_is_alive:
+		return true
+	if snap.self_dash_cooldown > 0.0 and snap.powerup_distance <= 540.0:
+		return true
+	return snap.powerup_distance <= 420.0 and snap.powerup_distance < snap.opponent_distance() * 1.15
 
 
 ## 对手死亡/等待复活期间：在场内随机选取巡航点，抵达后再换新点，不再停在尸体附近徘徊。
