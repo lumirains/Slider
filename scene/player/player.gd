@@ -21,7 +21,12 @@ class_name Player
 extends CharacterBody2D
 
 ## 头部绕身体公转的半径，单位 px。头部就是判定区所在的位置。
-const HEAD_ORBIT_RADIUS: float = 32.0
+const HEAD_ORBIT_RADIUS: float = 36.0
+## 街机宽容判定：人类玩家船头判定区略大、船身受击区略小；AI 之间保持对称。
+const HUMAN_HEAD_HIT_RADIUS: float = 14.0
+const HUMAN_BODY_HURT_RADIUS: float = 5.5
+const AI_HEAD_HIT_RADIUS: float = 11.5
+const AI_BODY_HURT_RADIUS: float = 8.0
 
 ## 冲刺提速阶段的时长，单位秒。
 const DASH_BOOST_DURATION: float = 0.12
@@ -52,6 +57,13 @@ const HIT_MATERIAL_TEMPLATE := preload("res://scene/player/materials/hit1.tres")
 const GOLDEN_HUE_STEP: float = 0.61803398875
 ## 1P 母版基准主色（用于按同一色相偏移推导所有队伍的 UI/信标颜色）。
 const BASE_TEAM_COLOR := Color(1.0, 0.18, 0.196, 1.0)
+## Option 界面可选的玩家（1P）主色预设：每项为相对 1P 母版的色相偏移（0.0..1.0）。
+const COLOR_PRESET_SHIFTS: Array[float] = [0.0, 0.06, 0.13, 0.34, 0.50, 0.61, 0.76, 0.88]
+const SETTINGS_PATH := "user://settings.cfg"
+
+## 玩家（1P）当前选定的色相偏移；所有 AI 仍在其基础上按黄金角错开，永不撞色。
+static var player1_hue_shift: float = 0.0
+static var _settings_loaded: bool = false
 
 ## 玩家编号：1 为 1P，2 为 2P。它决定三件事：用哪套材质、出生在左边还是右边、
 ## 信号里上报给 Main 的身份。读哪一组输入动作这件事归注入的输入源
@@ -67,6 +79,8 @@ var input_source: InputSource
 @onready var body: GPUParticles2D = %Body
 @onready var head: GPUParticles2D = %Head
 @onready var hit: GPUParticles2D = %Hit
+@onready var body_shape: CollisionShape2D = $CollisionShape2D
+@onready var head_shape: CollisionShape2D = $Visual/Head/Inspector/CollisionShape2D
 
 ## 自己死亡时发出。Main 收到后开始给这个玩家计时复活。
 signal player_die(player_id: int, at: Vector2)
@@ -90,10 +104,24 @@ var _last_facing: Vector2 = Vector2.UP
 
 func _ready() -> void:
 	assert(input_source != null, "Player 没有输入源：由 main.gd 的 add_player 注入（见 InputSource 契约）")
+	_apply_hitbox_tuning()
 	_apply_team_materials()
 	_update_combat_visuals()
 
 	inspector.hit.connect(_on_inspector_hit)
+
+
+## 按操控身份微调碰撞箱：为人类玩家提供温和的街机宽容判定，AI 之间保持完全对称。
+func _apply_hitbox_tuning() -> void:
+	var is_human := input_source is HumanInput
+	if body_shape.shape is CircleShape2D:
+		var bs := body_shape.shape.duplicate() as CircleShape2D
+		bs.radius = HUMAN_BODY_HURT_RADIUS if is_human else AI_BODY_HURT_RADIUS
+		body_shape.shape = bs
+	if head_shape.shape is CircleShape2D:
+		var hs := head_shape.shape.duplicate() as CircleShape2D
+		hs.radius = HUMAN_HEAD_HIT_RADIUS if is_human else AI_HEAD_HIT_RADIUS
+		head_shape.shape = hs
 
 
 func _physics_process(delta: float) -> void:
@@ -271,7 +299,7 @@ func _draw() -> void:
 			continue
 		var col := Powerup.color_for(btype)
 		var ratio := get_buff_ratio(btype)
-		var radius := 22.0 + float(ring_idx) * 6.0
+		var radius := 26.0 + float(ring_idx) * 6.5
 		var arc_col := col.lerp(Color.WHITE, 0.30)
 		arc_col.a = 0.88 * pulse
 		draw_arc(Vector2.ZERO, radius, -PI * 0.5, -PI * 0.5 + TAU * ratio, 32, arc_col, 2.2, true)
@@ -336,32 +364,79 @@ func die() -> void:
 
 
 ## 按队伍挂上对应颜色的粒子材质：
-## 全部队伍统一基于 1P 手调母版做黄金比例色相旋转（1P 偏移为 0，直接复用原版母版）。
+## 全部队伍统一基于 1P 手调母版做黄金比例色相旋转（偏移为 0 时直接复用原版母版）。
 func _apply_team_materials() -> void:
 	var shift := Player.hue_shift_for_player(player_id)
-	if is_zero_approx(shift):
-		body.process_material = BODY_MATERIAL_TEMPLATE
-		head.process_material = HEAD_MATERIAL_TEMPLATE
-		hit.process_material = HIT_MATERIAL_TEMPLATE
+	body.process_material = Player.create_body_material(shift)
+	head.process_material = Player.create_head_material(shift)
+	hit.process_material = Player.create_hit_material(shift)
+
+
+## 读取本地保存的玩家色相偏移（仅首次访问时加载）。
+static func _ensure_settings_loaded() -> void:
+	if _settings_loaded:
 		return
-	body.process_material = _hue_shift_body_material(BODY_MATERIAL_TEMPLATE, shift)
-	head.process_material = _hue_shift_ramp_material(HEAD_MATERIAL_TEMPLATE, shift)
-	hit.process_material = _hue_shift_ramp_material(HIT_MATERIAL_TEMPLATE, shift)
+	_settings_loaded = true
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		player1_hue_shift = fposmod(float(cfg.get_value("player", "hue_shift", 0.0)), 1.0)
 
 
-## 按玩家编号返回黄金比例色相偏移（1P = 0.0，2P+ 均匀打散整个色轮）。
+## 设置并持久化玩家（1P）的色相偏移。
+static func set_player1_hue_shift(shift: float) -> void:
+	_settings_loaded = true
+	player1_hue_shift = fposmod(shift, 1.0)
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("player", "hue_shift", player1_hue_shift)
+	cfg.save(SETTINGS_PATH)
+
+
+## 获取当前玩家（1P）的色相偏移。
+static func get_player1_hue_shift() -> float:
+	_ensure_settings_loaded()
+	return player1_hue_shift
+
+
+## 按任意色相偏移计算对应的代表色（用于 Option 色块预览与队伍主色推导）。
+static func color_for_hue_shift(shift: float) -> Color:
+	return Color.from_hsv(fposmod(BASE_TEAM_COLOR.h + shift, 1.0), BASE_TEAM_COLOR.s, BASE_TEAM_COLOR.v, 1.0)
+
+
+## 按玩家编号返回色相偏移（1P = 玩家自选色，2P+ 按黄金角均匀打散整个色轮）。
 static func hue_shift_for_player(id: int) -> float:
-	return fposmod(float(maxi(id - 1, 0)) * GOLDEN_HUE_STEP, 1.0)
+	_ensure_settings_loaded()
+	return fposmod(player1_hue_shift + float(maxi(id - 1, 0)) * GOLDEN_HUE_STEP, 1.0)
 
 
 ## 按玩家编号返回队伍主色（与粒子 Hue-Shift 严格同步），供拔河条、信标与 HUD 共用。
 static func team_color(id: int) -> Color:
-	var shift := Player.hue_shift_for_player(id)
-	return Color.from_hsv(fposmod(BASE_TEAM_COLOR.h + shift, 1.0), BASE_TEAM_COLOR.s, BASE_TEAM_COLOR.v, 1.0)
+	return color_for_hue_shift(Player.hue_shift_for_player(id))
+
+
+## 生成指定色相偏移的船身粒子材质（供对局与 Option 动态演示共用）。
+static func create_body_material(hue_shift: float) -> ParticleProcessMaterial:
+	if is_zero_approx(fposmod(hue_shift, 1.0)):
+		return BODY_MATERIAL_TEMPLATE
+	return _hue_shift_body_material(BODY_MATERIAL_TEMPLATE, hue_shift)
+
+
+## 生成指定色相偏移的船头粒子材质（供对局与 Option 动态演示共用）。
+static func create_head_material(hue_shift: float) -> ParticleProcessMaterial:
+	if is_zero_approx(fposmod(hue_shift, 1.0)):
+		return HEAD_MATERIAL_TEMPLATE
+	return _hue_shift_ramp_material(HEAD_MATERIAL_TEMPLATE, hue_shift)
+
+
+## 生成指定色相偏移的命中爆裂粒子材质。
+static func create_hit_material(hue_shift: float) -> ParticleProcessMaterial:
+	if is_zero_approx(fposmod(hue_shift, 1.0)):
+		return HIT_MATERIAL_TEMPLATE
+	return _hue_shift_ramp_material(HIT_MATERIAL_TEMPLATE, hue_shift)
 
 
 ## 对船身母版做整体色相平移：保留原版宽色相漂移范围的跨度，仅整体旋转到目标色域。
-func _hue_shift_body_material(template: ParticleProcessMaterial, hue_shift: float) -> ParticleProcessMaterial:
+static func _hue_shift_body_material(template: ParticleProcessMaterial, hue_shift: float) -> ParticleProcessMaterial:
 	var mat := template.duplicate() as ParticleProcessMaterial
 	var span := template.hue_variation_max - template.hue_variation_min
 	var center := fposmod((template.hue_variation_min + template.hue_variation_max) * 0.5 + hue_shift, 1.0)
@@ -374,7 +449,7 @@ func _hue_shift_body_material(template: ParticleProcessMaterial, hue_shift: floa
 
 ## 对带 color_ramp 的母版（Head / Hit）做色相整体旋转：
 ## 保留每个色标的原始饱和度 S、明度 V 与 Cubic 插值，只旋转色相 H，原汁原味复刻手调渐变质感。
-func _hue_shift_ramp_material(template: ParticleProcessMaterial, hue_shift: float) -> ParticleProcessMaterial:
+static func _hue_shift_ramp_material(template: ParticleProcessMaterial, hue_shift: float) -> ParticleProcessMaterial:
 	var mat := template.duplicate() as ParticleProcessMaterial
 	mat.color = Color.WHITE
 	if template.color_ramp is GradientTexture1D:

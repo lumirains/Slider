@@ -82,6 +82,7 @@ layout_mode = 2
 theme_override_constants/separation = 48
 
 [node name="ControlsGuide" type="PanelContainer" parent="UI/MarginContainer/HBoxContainer"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
@@ -91,7 +92,7 @@ script = ExtResource("3_guide")
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
-theme_override_constants/separation = 36
+theme_override_constants/separation = 26
 
 [node name="WindowOption" type="Button" parent="UI/MarginContainer/HBoxContainer/VBoxContainer"]
 unique_name_in_owner = true
@@ -108,6 +109,12 @@ layout_mode = 2
 theme = ExtResource("4_dgrva")
 theme_override_font_sizes/font_size = 42
 text = "Normal Audio"
+
+[node name="ColorPickerBox" type="VBoxContainer" parent="UI/MarginContainer/HBoxContainer/VBoxContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+theme_override_constants/separation = 10
 
 [node name="Back" type="Button" parent="UI/MarginContainer/HBoxContainer/VBoxContainer"]
 unique_name_in_owner = true

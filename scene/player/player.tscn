@@ -5,10 +5,10 @@
 [ext_resource type="PackedScene" uid="uid://c3cgx4mhr8w0r" path="res://scene/player/inspector.tscn" id="3_cxi8a"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_74os0"]
-radius = 8.0
+radius = 12.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_de4u7"]
-radius = 4.0
+radius = 7.0
 
 [node name="Player" type="CharacterBody2D"]
 collision_layer = 2
@@ -23,15 +23,15 @@ acceleration = 1.0
 
 [node name="Body" type="GPUParticles2D" parent="Visual"]
 unique_name_in_owner = true
-amount = 64
+amount = 76
 lifetime = 0.5
 randomness = 1.0
 fixed_fps = 60
 
 [node name="Head" type="GPUParticles2D" parent="Visual"]
 unique_name_in_owner = true
-position = Vector2(0, -32)
-amount = 32
+position = Vector2(0, -36)
+amount = 40
 lifetime = 0.5
 randomness = 1.0
 fixed_fps = 60

@@ -3,11 +3,14 @@
 class_name ControlsGuide
 extends PanelContainer
 
-const BODY_MAT := preload("res://scene/player/materials/body1.tres")
-const HEAD_MAT := preload("res://scene/player/materials/head1.tres")
 const DEMO_FONT := preload("res://assets/fonts/SpaceMono-Bold.ttf")
 
 var _canvas: _DemoCanvas = null
+
+
+func refresh_player_color() -> void:
+	if _canvas != null:
+		_canvas.refresh_player_color()
 
 
 func _ready() -> void:
@@ -40,7 +43,9 @@ class _DemoCanvas extends Control:
 	const ARENA_TOP: float = 40.0
 	const ARENA_HEIGHT: float = 216.0
 	const DASH_COOLDOWN: float = 1.8
+	const AUTO_DASH_INTERVAL: float = 4.2
 
+	var _accent_color: Color = Color(1.0, 0.24, 0.28, 0.95)
 	var _time: float = 0.0
 	var _ship_pos: Vector2 = Vector2.ZERO
 	var _ship_vel: Vector2 = Vector2.ZERO
@@ -52,7 +57,7 @@ class _DemoCanvas extends Control:
 	var _ring_t: float = 1.0
 	var _dash_timer: float = 0.0
 	var _dash_cd: float = 0.0
-	var _auto_dash_timer: float = 1.4
+	var _auto_dash_timer: float = 2.2
 	var _lmb_flash: float = 0.0
 	var _rmb_flash: float = 0.0
 	var _space_flash: float = 0.0
@@ -77,21 +82,30 @@ class _DemoCanvas extends Control:
 		_arena_clip.add_child(_ship_root)
 
 		_body_fx = GPUParticles2D.new()
-		_body_fx.amount = 48
+		_body_fx.amount = 56
 		_body_fx.lifetime = 0.45
 		_body_fx.randomness = 1.0
 		_body_fx.fixed_fps = 60
-		_body_fx.process_material = ControlsGuide.BODY_MAT
 		_ship_root.add_child(_body_fx)
 
 		_head_fx = GPUParticles2D.new()
-		_head_fx.amount = 24
+		_head_fx.amount = 28
 		_head_fx.lifetime = 0.45
 		_head_fx.randomness = 1.0
 		_head_fx.fixed_fps = 60
-		_head_fx.position = Vector2(0.0, -28.0)
-		_head_fx.process_material = ControlsGuide.HEAD_MAT
+		_head_fx.position = Vector2(0.0, -30.0)
 		_ship_root.add_child(_head_fx)
+
+		refresh_player_color()
+
+	func refresh_player_color() -> void:
+		var shift := Player.get_player1_hue_shift()
+		_accent_color = Player.color_for_hue_shift(shift)
+		if _body_fx != null:
+			_body_fx.process_material = Player.create_body_material(shift)
+		if _head_fx != null:
+			_head_fx.process_material = Player.create_head_material(shift)
+		queue_redraw()
 
 	func _process(delta: float) -> void:
 		_time += delta
@@ -155,7 +169,7 @@ class _DemoCanvas extends Control:
 
 		_auto_dash_timer -= delta
 		if _auto_dash_timer <= 0.0:
-			_auto_dash_timer = 2.6
+			_auto_dash_timer = AUTO_DASH_INTERVAL
 			if _trigger_demo_dash():
 				if _auto_dash_use_left:
 					_lmb_flash = 1.0
@@ -224,7 +238,7 @@ class _DemoCanvas extends Control:
 		_draw_mini_mouse(Vector2(36.0, y0 + 2.0))
 		draw_string(_font, Vector2(64.0, y0 - 4.0), "MOVE   —   FOLLOW STAR", HORIZONTAL_ALIGNMENT_LEFT, w - 72.0, 14, TEXT_MAIN)
 		var click_hi := maxf(_lmb_flash, _rmb_flash)
-		var dash_col := ACCENT_RED.lerp(Color.WHITE, 0.35 + click_hi * 0.5)
+		var dash_col := _accent_color.lerp(Color.WHITE, 0.35 + click_hi * 0.5)
 		draw_string(_font, Vector2(64.0, y0 + 18.0), "DASH (INVULN)   —   LMB / RMB",
 				HORIZONTAL_ALIGNMENT_LEFT, w - 72.0, 14, dash_col)
 
@@ -247,7 +261,7 @@ class _DemoCanvas extends Control:
 
 		var pl := maxf(_lmb_flash, 0.30 + 0.30 * sin(_time * 2.8))
 		var pr := maxf(_rmb_flash, 0.30 + 0.30 * sin(_time * 2.8 + PI))
-		var l_col := ACCENT_RED.lerp(Color.WHITE, _lmb_flash * 0.5)
+		var l_col := _accent_color.lerp(Color.WHITE, _lmb_flash * 0.5)
 		l_col.a = 0.30 + 0.65 * pl
 		var r_col := ACCENT_CYAN.lerp(Color.WHITE, _rmb_flash * 0.5)
 		r_col.a = 0.30 + 0.65 * pr
@@ -280,7 +294,7 @@ class _DemoCanvas extends Control:
 		line_pts.append(pts[0])
 		draw_colored_polygon(pts, Color(0.98, 0.96, 0.92, 0.94))
 		draw_polyline(line_pts, Color(0.10, 0.08, 0.14, 0.90), 1.5, true)
-		draw_circle(center, 2.0 * _star_scale, ACCENT_RED if _dash_cd <= 0.0 else TEXT_SUB)
+		draw_circle(center, 2.0 * _star_scale, _accent_color if _dash_cd <= 0.0 else TEXT_SUB)
 
 	func _draw_keycap(center: Vector2, cap_size: Vector2, label: String, flash: float) -> void:
 		var rect := Rect2(center - cap_size * 0.5 + Vector2(0, flash * 2.0), cap_size)

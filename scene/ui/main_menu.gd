@@ -19,6 +19,8 @@ func _ready() -> void:
 	start.pressed.connect(_on_start_pressed)
 	quit.pressed.connect(_on_quit_pressed)
 	option.pressed.connect(_on_option_pressed)
+	if OS.has_feature("web"):
+		quit.visible = false
 
 
 func _on_start_pressed() -> void:
