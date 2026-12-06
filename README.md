@@ -1,77 +1,72 @@
-# slider
-A small-scale, two-player game.
+# Slider
+
+A fast-paced, zero-gravity 2D ship-ramming arcade game — built with **pure Godot particles, shaders, and procedural vector drawing** (zero hand-drawn art assets).
+
+![Slider Gameplay](docs/media/gameplay.gif)
 
 > **Oops, a critical malfunction detected.**
-
-- Warp engine ignition failed...  
-- Steering assistance offline...  
-- Braking system down...  
-- Energy shield severely damaged...  
-- …………  
-
-> **Power spike reboot successful.**  
-> **Radar array coming online.**
-
-Well, take note—while our **power spike** is incredibly tough, nearly indestructible, our **main body is extremely fragile** without the energy shield. Fortunately, it seems our opponent is facing the same issue. Perhaps we can use our spike to crash into their main body and destroy them…
+>
+> - Warp engine ignition failed...
+> - Steering assistance offline...
+> - Braking system down...
+> - Energy shield severely damaged...
+>
+> **Power spike reboot successful. Radar array coming online.**
+>
+> Your **power spike (head)** is indestructible and lethal on contact, while your **main body** is completely exposed. Use zero-G momentum and invulnerable dashes to ram rivals before they ram you.
 
 ---
 
-## 🎮 Game Modes
+## 🎮 Game Modes & Features
 
-The game features two modes: **Timed Mode** and **Pure Mode**.
+- **Pure Mouse Arcade Controls**: Smooth cursor-follow thrust + **LMB / RMB** for an **invulnerable Dash** (`2.0s` cooldown) with a rotating 4-point star cursor & charge ring.
+- **3 Single-Player / Spectator Modes**:
+  - **Human vs AI (1v1)** — classic duel against the state-machine AI.
+  - **Human vs N AI (2–8 ships)** — chaotic arena brawl with customizable ship count.
+  - **AI Brawl (2–8 ships)** — watch golden-ratio neon AI ships fight & contest powerups.
+- **Multi-Buff Powerups**: Pick up stackable arena orbs for **Super Dash** (gold), **Shield** (cyan), and **Overdrive** (magenta) — rendered with concentric ship rings and fused shader effects on the bottom tug-of-war HUD.
+- **Zero Hand-Drawn Assets**: Every ship, explosion, powerup, CRT scanline, respawn beacon, and neon HUD bar is driven by `GPUParticles2D`, custom `.gdshader` files, and `_draw()`.
+- **Customizable Ship Color & Live Option Demo**: Pick your ship's neon hue in the Option menu with real-time particle preview; AI colors automatically offset by the golden ratio (`0.618`) so ships never clash.
+- **Play Anywhere**: Slimmed Windows single-file `.exe` and WebGL 2 browser build (also mirrored on [itch.io](https://ozmandes.itch.io/slider)).
 
-### ⏱ Timed Mode
-
-Players can set a match duration. Within the time limit, both players must collect as many **energy orbs** as possible to earn points.  
-Destroying the opponent grants extra points, but they will **respawn after a short delay**.  
-The winner is determined by the **final score**.
-
-### ⚔️ Pure Mode
-
-There is **no time limit**, and **no energy orbs** spawn on the map.  
-The only goal is to **destroy the opponent in a head-to-head battle**.
-
----
-
-## 🧩 Game Features
-
-- Small-scale **two-player game** (also playable in **single-player mode**)
-- **Best experienced with a game controller**
-- Will be **open-sourced on GitHub**
-- Released under the **MIT License**（见 `LICENSE`，第三方素材许可见 `CREDITS.md`）
+![Option Live Demo & Color Picker](docs/media/option_demo.png)
 
 ---
 
-## 🚀 Are you ready for a head-on collision showdown?
+## 🕹️ Controls
+
+| Input | Action |
+| :--- | :--- |
+| **Mouse Move** | Steer ship toward the 4-point star cursor |
+| **LMB / RMB** | Dash (grants brief invulnerability) |
+| **Space** | Pause / Resume |
+| **Esc** | Back / Return to Menu |
+| **F3** | Toggle AI debug perception overlay |
 
 ---
 
-**本项目在 https://ozmandes.itch.io/slider 同步更新**
+## 🛠️ Run & Build
 
-**本游戏使用Godot游戏引擎并使用GDscript语言制作，所有游戏素材仅采用Godot引擎原生粒子系统与Shader制作**
-
-**更多Shader可以参考 https://godotshaders.com/**
+- **Engine**: Godot **4.7.2** (pure GDScript, MIT License; third-party credits in [CREDITS.md](CREDITS.md)).
+- **Desktop**: Open this folder in Godot 4.7.2 and run (`Forward Plus`).
+- **Web**: Single-branch multi-platform setup — `project.godot` automatically switches Web exports to `Compatibility` (WebGL 2).
+- **Headless Checks**:
+  ```bash
+  godot --headless --path . --script res://tests/script_check.gd
+  godot --headless --path . --script res://tests/ai_smoke.gd
+  godot --headless --path . --script res://tests/music_check.gd
+  godot --headless --path . --script res://tests/ai_bench.gd -- --games=5
+  ```
 
 ---
 
-## 读代码的话，从这里开始
+## 📂 Code Walkthrough
 
-这个项目不大（15 个脚本，约 1200 行，其中近一半是注释），结构是刻意做得可以顺着读的。建议顺序：
+结构刻意保持扁平清晰，推荐按以下顺序阅读：
 
-1. `Scene/UI/main_menu.tscn` + `main_menu.gd` — 最薄的入口，看一次"点按钮 → 切场景"是怎么完成的
-2. `Scene/main.tscn` — 先只看场景树，不看脚本，弄清谁是谁的孩子
-3. `Scene/main.gd` — 对局编排：谁在什么时候被创建、分数在哪里算、死亡到复活走哪条路
-4. `Scene/Player/player.tscn` — 一个实体由哪些节点组成（VelocityComponent / Visual / Inspector 各管一段）
-5. `Scene/Player/player.gd` → `velocity_component.gd` — 看实体如何把运动交给组件
-6. `Scene/Player/inspector.gd` — 头部判定区，只上报"撞到了谁"
-7. 剩下三个组件 — 到这一步应该能预判它们的内容了
-
-几个值得注意的设计决定（代码里都有注释说明原因）：
-
-- **位移只在 `_physics_process` 推进。** 渲染帧只做头部朝向这类纯表现，否则 60Hz 和 144Hz 手感会不一样。
-- **世界挂在 `CanvasLayer` 下面。** 死亡推镜是缩放这个画布层实现的，等于没有摄像机。想加镜头跟随时需要把玩家移出画布层并引入 `Camera2D`，文件头有说明。
-- **分数只在 `main.gd` 算。** 碰撞检测（`inspector`）只上报撞到了谁，玩家自己不知道分值。
-- **玩家实体不读输入。** 移动方向和冲刺意愿由 `main.gd` 注入的 `InputSource` 回答（人类玩家是 `HumanInput`），以后接 AI 只是换一个输入源。
-- **复活计时器一人一个。** 共用一个的话，后死的人会重置先死的人的倒计时。
-
-运行方式：用 Godot 4.7 打开本目录直接运行。导出 Web 需要在导出预设里新建一个 Web 预设（当前仓库只带了 Windows 预设）。
+1. `scene/ui/main_menu.tscn` + `main_menu.gd` — 最薄入口：按钮回调与场景切换。
+2. `scene/main.tscn` + `main.gd` — 对局编排：生成玩家与 AI、管理比分/增益球/复活信标与镜头反馈。
+3. `scene/player/player.tscn` + `player.gd` — 飞船实体：物理帧位移、冲刺无敌、多层增益与黄金角粒子配色。
+4. `scene/player/velocity_component.gd` & `inspector.gd` — 零重力惯性运动与船头判定上报。
+5. `scene/ai/` — 解耦的 AI 模块（`ai_perception.gd` → `ai_snapshot.gd` → `ai_brain_base.gd` / `rule_brain.gd` → `ai_flight_controller.gd`），已为后续 RL 训练预留接口。
+6. `scene/ui/` & `assets/shader/` — 底部拔河进度条 HUD（`hud_buff_bar.gdshader`）、CRT 后处理（`crt_moniter.gdshader`）、Option 动态演练面板（`controls_guide.gd`）。
