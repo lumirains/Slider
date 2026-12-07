@@ -45,6 +45,8 @@ const OVERDRIVE_SPEED_SCALE: float = 1.22
 const OVERDRIVE_ACCEL_SCALE: float = 1.50
 ## 冲刺收尾时的速度倍率（相对 max_speed）。
 const DASH_RECOVER_SCALE: float = 0.2
+## 重生短无敌保护时长（秒），防止被对手蹲守出生点秒杀。
+const RESPAWN_INVULN_DURATION: float = 1.5
 
 ## 粒子材质母版：所有队伍（1P/2P/3P+）统一以 1P 的手调 .tres 为母版，
 ## 按黄金比例色轮（0.61803398875）做整体色相旋转（Hue-Shift）：
@@ -96,6 +98,8 @@ var _dash_cooldown_total: float = DASH_COOLDOWN_DURATION
 ## 当前持有的所有增益（buff_type -> {"left": float, "duration": float}），支持同时叠加多种增益。
 var _active_buffs: Dictionary = {}
 var _buff_visual_time: float = 0.0
+## 重生保护剩余无敌秒数（仅重生时赋予，走物理帧递减）。
+var _respawn_invuln_left: float = 0.0
 
 # 最后一次真正移动的方向。冲刺取方向时如果速度为零、也没按方向键，就用它，
 # 否则"站着按冲刺"会静默失败。初值朝上，与头部初始朝向一致。
@@ -130,6 +134,11 @@ func _physics_process(delta: float) -> void:
 
 	if _dash_cooldown_left > 0.0 and not _is_dashing:
 		_dash_cooldown_left = maxf(_dash_cooldown_left - delta, 0.0)
+
+	if _respawn_invuln_left > 0.0:
+		_respawn_invuln_left = maxf(_respawn_invuln_left - delta, 0.0)
+		_buff_visual_time += delta
+		queue_redraw()
 
 	if not _active_buffs.is_empty():
 		_buff_visual_time += delta
@@ -246,9 +255,17 @@ func is_lethal() -> bool:
 	return not _is_dead
 
 
-## 当前是否处于无敌状态：冲刺期间或持有护盾增益时免疫撞击伤害。
+## 当前是否处于无敌状态：冲刺期间、持有护盾增益或处于重生保护期时免疫撞击伤害。
 func is_invulnerable() -> bool:
-	return _is_dashing or has_buff(Powerup.Type.SHIELD)
+	return _is_dashing or has_buff(Powerup.Type.SHIELD) or _respawn_invuln_left > 0.0
+
+
+## 赋予重生短无敌保护（由 Main 在玩家复活重建时调用，开局首轮不触发）。
+func grant_respawn_invulnerability(duration: float = RESPAWN_INVULN_DURATION) -> void:
+	if _is_dead:
+		return
+	_respawn_invuln_left = maxf(_respawn_invuln_left, duration)
+	queue_redraw()
 
 
 ## 施加场地增益球效果（支持多种增益同时叠加；同名增益刷新时长；超频冲刺立即清空当前冷却）。
@@ -288,9 +305,16 @@ func get_dash_cooldown_ratio() -> float:
 	return clampf(_dash_cooldown_left / maxf(_dash_cooldown_total, 0.01), 0.0, 1.0)
 
 
-## 同心多层光环展示所有同时持有的增益（每种增益独立颜色、半径与剩余时间圆弧）。
+## 同心多层光环展示所有同时持有的增益与重生保护无敌环。
 func _draw() -> void:
-	if _is_dead or _active_buffs.is_empty():
+	if _is_dead:
+		return
+	if _respawn_invuln_left > 0.0:
+		var ratio := clampf(_respawn_invuln_left / RESPAWN_INVULN_DURATION, 0.0, 1.0)
+		var blink := 0.55 + 0.45 * sin(_buff_visual_time * 18.0)
+		var ring_col := Color(0.88, 0.96, 1.0, 0.85 * blink)
+		draw_arc(Vector2.ZERO, 22.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, ring_col, 2.0, true)
+	if _active_buffs.is_empty():
 		return
 	var pulse := 0.85 + 0.15 * sin(_buff_visual_time * 8.0)
 	var ring_idx := 0
@@ -343,6 +367,7 @@ func die() -> void:
 		return
 	_is_dead = true
 	_active_buffs.clear()
+	_respawn_invuln_left = 0.0
 	queue_redraw()
 
 	# 关掉自己的判定区，自己不再造成伤害（物理信号回调期需延迟修改）。

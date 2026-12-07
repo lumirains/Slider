@@ -25,6 +25,7 @@ var _difficulty_name: String = "normal"
 var _step_frames: int = 3
 var _max_steps: int = 300
 var _use_steering: bool = true
+var _enable_powerups: bool = false
 ## 与 AiDifficulty 默认 reaction_delay=0.18 对齐，消除训练与 main.tscn 的延迟分布漂移。
 var _reaction_delay: float = 0.18
 var _snapshots: Array[AiSnapshot] = []
@@ -35,6 +36,7 @@ var _recv_buf: String = ""
 
 var _world: Node2D = null
 var _players_container: Node2D = null
+var _powerup_spawner: PowerupSpawner = null
 var _rl_player: Player = null
 var _opp_player: Player = null
 var _rl_input: RlDirectInput = null
@@ -51,6 +53,7 @@ var _sim_time: float = 0.0
 var _prev_dist: float = 0.0
 var _last_action_id: int = 0
 var _rl_was_dashing: bool = false
+var _rl_prev_buff_mask: int = 0
 var _rl_killed_opp: bool = false
 var _opp_killed_rl: bool = false
 
@@ -69,6 +72,8 @@ func _initialize() -> void:
 			_max_steps = maxi(int(arg.trim_prefix("--max-steps=")), 10)
 		elif arg == "--raw-thrust":
 			_use_steering = false
+		elif arg == "--powerups":
+			_enable_powerups = true
 		elif arg.begins_with("--reaction-delay="):
 			_reaction_delay = maxf(float(arg.trim_prefix("--reaction-delay=")), 0.0)
 
@@ -122,6 +127,10 @@ func _build_static_world() -> void:
 	_players_container = Node2D.new()
 	_players_container.name = "Players"
 	_world.add_child(_players_container)
+
+	_powerup_spawner = PowerupSpawner.new()
+	_powerup_spawner.name = "PowerupSpawner"
+	_world.add_child(_powerup_spawner)
 
 	# 挂在 Players 之后的 pausable 哨兵节点：确保每次步进在双方 Player 实际跑完
 	# 完整 N 个物理帧之后才暂停并结算，避免 SceneTree._physics_process 提前 pause 少跑 1 帧。
@@ -243,6 +252,7 @@ func _begin_step(action_id: int) -> void:
 		thrust = _flight_controller.compute_thrust(
 				delayed_snap, action.move_direction, _arena_rect(), action.apply_center_pull)
 	_rl_was_dashing = _rl_player.is_invulnerable()
+	_rl_prev_buff_mask = _rl_player.get_buff_mask()
 	_rl_input.set_command(thrust, action.wants_dash)
 
 	_episode_steps += 1
@@ -269,6 +279,13 @@ func _finish_step() -> void:
 		var started_dash := (not _rl_was_dashing) and live_snap.self_is_invulnerable
 		if started_dash:
 			reward -= 0.35
+
+		# 拾取增益球给予轻量正反馈（引导网络探索吃球收益，仍由击杀 ±10 主导）
+		if _enable_powerups and is_instance_valid(_rl_player):
+			var cur_mask := _rl_player.get_buff_mask()
+			if (cur_mask & ~_rl_prev_buff_mask) != 0:
+				reward += 0.8
+			_rl_prev_buff_mask = cur_mask
 
 		var dist := live_snap.opponent_distance()
 		var fwd := AiObsEncoder.forward_axis(live_snap)
@@ -303,6 +320,10 @@ func _cleanup_players() -> void:
 	for child in _players_container.get_children():
 		_players_container.remove_child(child)
 		child.free()
+	if _powerup_spawner != null:
+		for orb in _powerup_spawner.get_children():
+			_powerup_spawner.remove_child(orb)
+			orb.free()
 	_rl_player = null
 	_opp_player = null
 	_rl_input = null
@@ -321,7 +342,14 @@ func _reset_episode(seed_val: int) -> void:
 	_rl_killed_opp = false
 	_opp_killed_rl = false
 	_rl_was_dashing = false
+	_rl_prev_buff_mask = 0
 	_orbit_phase = _rng.randf_range(0.0, TAU)
+
+	if _enable_powerups and _powerup_spawner != null:
+		_powerup_spawner.start(_arena_rect(), _rng)
+		# 60% 概率开局直接带一颗场内增益球，大幅提升单局吃球与增益博弈样本密度
+		if _rng.randf() < 0.6:
+			_powerup_spawner._spawn_one()
 
 	var player_scene: PackedScene = load("res://scene/player/player.tscn")
 
@@ -356,7 +384,8 @@ func _reset_episode(seed_val: int) -> void:
 	if opp_input is OrbitTargetInput:
 		(opp_input as OrbitTargetInput).puppet = _opp_player
 
-	_rl_perception.set_up(_rl_player, _players_container, null)
+	_rl_perception.set_up(_rl_player, _players_container,
+			_powerup_spawner if _enable_powerups else null)
 
 
 func _record_snapshot() -> AiSnapshot:
@@ -430,7 +459,7 @@ func _make_opponent_input() -> InputSource:
 
 	var ai_input := AiInput.new()
 	ai_input.players_container = _players_container
-	ai_input.powerups_container = null
+	ai_input.powerups_container = _powerup_spawner if _enable_powerups else null
 	ai_input.arena = _arena_rect()
 	ai_input.rng = _rng
 	ai_input.decision_log = null

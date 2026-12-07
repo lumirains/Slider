@@ -201,7 +201,8 @@ func _has_human_player() -> bool:
 
 
 ## 创建一个玩家并接上它的信号。复活时传入预计算的出生点，与 RespawnMarker 精确重合。
-func add_player(player_id: int, forced_spawn_pos: Variant = null) -> void:
+func add_player(player_id: int, forced_spawn_pos: Variant = null,
+		grant_respawn_invuln: bool = false) -> void:
 	var instance: Player = player_scene.instantiate()
 	instance.player_id = player_id
 	instance.global_position = forced_spawn_pos if forced_spawn_pos is Vector2 else _spawn_position(player_id)
@@ -216,6 +217,8 @@ func add_player(player_id: int, forced_spawn_pos: Variant = null) -> void:
 	instance.hit_landed.connect(_on_player_hit)
 
 	players.add_child(instance)
+	if grant_respawn_invuln:
+		instance.grant_respawn_invulnerability()
 
 	if player_id == 1:
 		player_1_instance = instance
@@ -435,7 +438,7 @@ func _on_player_die(player_id: int, player_position: Vector2) -> void:
 		_spawn_respawn_marker(player_id, next_spawn, BRAWL_RESPAWN_DELAY, false)
 		await get_tree().create_timer(BRAWL_RESPAWN_DELAY, false, true).timeout
 		if is_instance_valid(self):
-			add_player(player_id, next_spawn)
+			add_player(player_id, next_spawn, true)
 		return
 
 	if is_human_victim:
@@ -477,7 +480,7 @@ func _on_player_die(player_id: int, player_position: Vector2) -> void:
 		respawn_time_information.visible = false
 
 	if is_instance_valid(self):
-		add_player(player_id, next_spawn)
+		add_player(player_id, next_spawn, true)
 
 
 ## 纯净模式的正计时：每秒累加，同步刷新底部装饰计时胶囊。

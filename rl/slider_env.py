@@ -33,6 +33,7 @@ class SliderEnv(gym.Env):
         step_frames: int = 3,
         max_steps: int = 300,
         raw_thrust: bool = False,
+        powerups: bool = False,
         godot_exe: str = DEFAULT_GODOT_EXE,
         port: int = 0,
     ) -> None:
@@ -42,6 +43,7 @@ class SliderEnv(gym.Env):
         self.step_frames = step_frames
         self.max_steps = max_steps
         self.raw_thrust = raw_thrust
+        self.powerups = powerups
         self.godot_exe = godot_exe
         self.port = port if port > 0 else _find_free_port()
 
@@ -75,6 +77,8 @@ class SliderEnv(gym.Env):
         ]
         if self.raw_thrust:
             cmd.append("--raw-thrust")
+        if self.powerups:
+            cmd.append("--powerups")
 
         self._proc = subprocess.Popen(
             cmd,

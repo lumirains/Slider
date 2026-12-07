@@ -42,13 +42,14 @@ class WinRateCallback(BaseCallback):
         return True
 
 
-def make_env_fn(opponent: str, difficulty: str, step_frames: int, max_steps: int):
+def make_env_fn(opponent: str, difficulty: str, step_frames: int, max_steps: int, powerups: bool):
     def _init() -> SliderEnv:
         return SliderEnv(
             opponent=opponent,
             difficulty=difficulty,
             step_frames=step_frames,
             max_steps=max_steps,
+            powerups=powerups,
         )
 
     return _init
@@ -65,11 +66,12 @@ def main() -> None:
     parser.add_argument("--load", default="", help="Optional PPO .zip checkpoint to resume")
     parser.add_argument("--save", default="rl/checkpoints/ppo_slider")
     parser.add_argument("--export", default="scene/ai/weights/ppo_policy.json")
+    parser.add_argument("--powerups", action="store_true")
     parser.add_argument("--device", default="cpu", help="cpu or cuda (cpu is often faster for 64x64 MLP)")
     args = parser.parse_args()
 
     env_fns = [
-        make_env_fn(args.opponent, args.difficulty, args.step_frames, args.max_steps)
+        make_env_fn(args.opponent, args.difficulty, args.step_frames, args.max_steps, args.powerups)
         for _ in range(args.n_envs)
     ]
     vec_env = SubprocVecEnv(env_fns) if args.n_envs > 1 else DummyVecEnv(env_fns)
@@ -103,7 +105,7 @@ def main() -> None:
         print(f"[train] Saved checkpoint to {save_path}.zip")
 
         if args.export:
-            export_ppo_to_json(model, Path(args.export))
+            export_ppo_to_json(model, Path(args.export), use_powerups=args.powerups)
     finally:
         vec_env.close()
 

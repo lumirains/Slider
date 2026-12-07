@@ -21,7 +21,7 @@ def _activation_name(module: nn.Module) -> str:
     raise ValueError(f"Unsupported activation for GDScript RlBrain: {type(module).__name__}")
 
 
-def export_ppo_to_json(model: PPO, out_path: Path) -> Path:
+def export_ppo_to_json(model: PPO, out_path: Path, use_powerups: bool = False) -> Path:
     policy = model.policy
     layers_data: list[dict[str, Any]] = []
 
@@ -59,6 +59,7 @@ def export_ppo_to_json(model: PPO, out_path: Path) -> Path:
         "format": "slider_mlp_v1",
         "obs_dim": obs_dim,
         "action_dim": action_dim,
+        "use_powerups": use_powerups,
         "layers": layers_data,
     }
 
@@ -99,9 +100,10 @@ def main() -> None:
         default="scene/ai/weights/ppo_policy.json",
         help="Destination JSON weights path",
     )
+    parser.add_argument("--powerups", action="store_true")
     args = parser.parse_args()
     model = PPO.load(args.model, device="cpu")
-    export_ppo_to_json(model, Path(args.out))
+    export_ppo_to_json(model, Path(args.out), use_powerups=args.powerups)
 
 
 if __name__ == "__main__":
