@@ -89,6 +89,8 @@ var match_seed: int = -1
 
 ## 可选的大脑工厂覆盖（player_id -> Callable 返回 AiBrainBase），供 ai_bench / RL 对照实验注入。
 var ai_brain_factories: Dictionary = {}
+## 可选的难度参数覆盖（player_id -> AiDifficulty），供 ai_bench 测试不同难度对手。
+var ai_difficulty_overrides: Dictionary = {}
 
 ## 本局的 AI 决策日志，开局创建，双方 AI 输入源共用一份文件；
 ## 随本节点释放，FileAccess 释放时关闭落盘。
@@ -251,7 +253,9 @@ func _make_input_source(player_id: int) -> InputSource:
 		var factory: Variant = ai_brain_factories[player_id]
 		if factory is Callable and (factory as Callable).is_valid():
 			ai_input.brain = (factory as Callable).call()
-	if _is_brawl_mode():
+	if ai_difficulty_overrides.has(player_id) and ai_difficulty_overrides[player_id] is AiDifficulty:
+		ai_input.difficulty = ai_difficulty_overrides[player_id]
+	elif _is_brawl_mode():
 		ai_input.difficulty = AiDifficulty.make_brawl_persona(player_id)
 	return ai_input
 

@@ -15,6 +15,9 @@ const DEFAULT_WEIGHTS_PATH := "res://scene/ai/weights/ppo_policy.json"
 
 ## 是否启用共享飞控层（惯性补偿 + 向心牵引），需与训练时保持一致。
 var use_steering: bool = true
+## 该权重是否在开启增益球的环境中训练。false 时将观测向量中的增益球槽位清零，
+## 避免把未训练过的随机初始权重激活噪声注入网络。
+var use_powerups: bool = false
 
 ## 每层存储 {"w": PackedFloat32Array, "b": PackedFloat32Array, "in_dim": int, "out_dim": int, "act": String}
 var _layers: Array[Dictionary] = []
@@ -46,6 +49,7 @@ func load_weights(path: String) -> bool:
 
 	var data: Dictionary = parsed
 	_obs_dim = int(data.get("obs_dim", AiObsEncoder.OBS_DIM))
+	use_powerups = bool(data.get("use_powerups", false))
 	var raw_layers: Variant = data.get("layers", [])
 	if not (raw_layers is Array) or (raw_layers as Array).is_empty():
 		push_warning("RlBrain: 权重缺少 layers 数组: %s" % path)
@@ -93,6 +97,10 @@ func decide(snap: AiSnapshot, _dt: float) -> AiAction:
 		return AiAction.new()
 
 	var obs := AiObsEncoder.encode(snap, arena)
+	if not use_powerups and obs.size() >= 20:
+		obs[17] = 0.0
+		obs[18] = 0.0
+		obs[19] = 0.0
 	var logits := _forward(obs)
 	var best_action := _argmax(logits)
 	var action := AiObsEncoder.decode_action(best_action, snap, use_steering)

@@ -123,6 +123,13 @@ func _build_static_world() -> void:
 	_players_container.name = "Players"
 	_world.add_child(_players_container)
 
+	# 挂在 Players 之后的 pausable 哨兵节点：确保每次步进在双方 Player 实际跑完
+	# 完整 N 个物理帧之后才暂停并结算，避免 SceneTree._physics_process 提前 pause 少跑 1 帧。
+	var stepper := StepSentinel.new()
+	stepper.name = "StepSentinel"
+	stepper.on_tick = _on_world_physics_tick
+	_world.add_child(stepper)
+
 
 func _arena_rect() -> Rect2:
 	return Rect2(Vector2.ZERO, ARENA_SIZE).grow(-AI_ARENA_MARGIN)
@@ -141,9 +148,9 @@ func _process(_delta: float) -> bool:
 	return false
 
 
-func _physics_process(delta: float) -> bool:
+func _on_world_physics_tick(delta: float) -> void:
 	if not _stepping:
-		return false
+		return
 
 	_sim_time += delta
 	_physics_steps_left -= 1
@@ -153,7 +160,6 @@ func _physics_process(delta: float) -> bool:
 		_stepping = false
 		paused = true
 		_finish_step()
-	return false
 
 
 func _poll_network() -> void:
@@ -259,10 +265,10 @@ func _finish_step() -> void:
 	elif _opp_killed_rl:
 		reward -= 10.0
 	else:
-		# 空放冲刺轻惩罚（从非无敌态触发冲刺但未击杀）
+		# 空放冲刺惩罚（从非无敌态触发冲刺但未击杀），抑制 600px 远开局乱交冲刺
 		var started_dash := (not _rl_was_dashing) and live_snap.self_is_invulnerable
 		if started_dash:
-			reward -= 0.15
+			reward -= 0.35
 
 		var dist := live_snap.opponent_distance()
 		var fwd := AiObsEncoder.forward_axis(live_snap)
@@ -319,11 +325,15 @@ func _reset_episode(seed_val: int) -> void:
 
 	var player_scene: PackedScene = load("res://scene/player/player.tscn")
 
-	# 1P: RL 智能体
+	# 1P: RL 智能体（50% 走标准左右开局，50% 全场随机位置+随机初速度模拟中盘缠斗/复活）
+	var midfight_spawn := _rng.randf() < 0.5
+	var p1_pos := _random_arena_pos() if midfight_spawn else _spawn_pos(1)
+	var p2_pos := _random_arena_pos_far_from(p1_pos, 260.0) if midfight_spawn else _spawn_pos(2)
+
 	_rl_input = RlDirectInput.new()
 	_rl_player = player_scene.instantiate() as Player
 	_rl_player.player_id = 1
-	_rl_player.global_position = _spawn_pos(1)
+	_rl_player.global_position = p1_pos
 	_rl_player.input_source = _rl_input
 	_rl_player.add_child(_rl_input)
 	_rl_player.hit_landed.connect(_on_player_hit)
@@ -333,11 +343,15 @@ func _reset_episode(seed_val: int) -> void:
 	var opp_input: InputSource = _make_opponent_input()
 	_opp_player = player_scene.instantiate() as Player
 	_opp_player.player_id = 2
-	_opp_player.global_position = _spawn_pos(2)
+	_opp_player.global_position = p2_pos
 	_opp_player.input_source = opp_input
 	_opp_player.add_child(opp_input)
 	_opp_player.hit_landed.connect(_on_player_hit)
 	_players_container.add_child(_opp_player)
+
+	if midfight_spawn:
+		_apply_random_velocity(_rl_player)
+		_apply_random_velocity(_opp_player)
 
 	if opp_input is OrbitTargetInput:
 		(opp_input as OrbitTargetInput).puppet = _opp_player
@@ -384,6 +398,29 @@ func _spawn_pos(player_id: int) -> Vector2:
 	return pos.clamp(safe.position, safe.end)
 
 
+func _random_arena_pos() -> Vector2:
+	var safe := _arena_rect().grow(-60.0)
+	return Vector2(
+		_rng.randf_range(safe.position.x, safe.end.x),
+		_rng.randf_range(safe.position.y, safe.end.y),
+	)
+
+
+func _random_arena_pos_far_from(other: Vector2, min_dist: float) -> Vector2:
+	for _i in range(12):
+		var p := _random_arena_pos()
+		if p.distance_to(other) >= min_dist:
+			return p
+	return _random_arena_pos()
+
+
+func _apply_random_velocity(p: Player) -> void:
+	var speed := _rng.randf_range(150.0, 650.0)
+	var v := Vector2.from_angle(_rng.randf_range(0.0, TAU)) * speed
+	p.velocity_component.velocity = v
+	p.velocity = v
+
+
 func _make_opponent_input() -> InputSource:
 	if _opponent_mode == "circle":
 		var mover := OrbitTargetInput.new()
@@ -402,6 +439,9 @@ func _make_opponent_input() -> InputSource:
 
 
 func _make_difficulty(diff_name: String) -> AiDifficulty:
+	if diff_name == "mixed":
+		var pool := ["normal", "hard", "rusher", "counter", "skirmisher"]
+		diff_name = pool[_rng.randi_range(0, pool.size() - 1)]
 	match diff_name:
 		"easy":
 			return AiDifficulty.make_easy()
@@ -470,3 +510,12 @@ class OrbitTargetInput extends InputSource:
 		var target := CENTER + Vector2(cos(phase), sin(phase)) * RADIUS
 		var to_target := target - puppet.global_position
 		return to_target.normalized() if to_target.length() > 4.0 else Vector2.ZERO
+
+
+## 物理步哨兵：作为 _world 最后一个 pausable 子节点，在所有 Player 跑完本物理帧后触发。
+class StepSentinel extends Node:
+	var on_tick: Callable
+
+	func _physics_process(delta: float) -> void:
+		if on_tick.is_valid():
+			on_tick.call(delta)
