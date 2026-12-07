@@ -87,6 +87,9 @@ var match_rng := RandomNumberGenerator.new()
 ## 由自动对战 runner 在开局前设置。播种后的实际值会写进决策日志文件头。
 var match_seed: int = -1
 
+## 可选的大脑工厂覆盖（player_id -> Callable 返回 AiBrainBase），供 ai_bench / RL 对照实验注入。
+var ai_brain_factories: Dictionary = {}
+
 ## 本局的 AI 决策日志，开局创建，双方 AI 输入源共用一份文件；
 ## 随本节点释放，FileAccess 释放时关闭落盘。
 var decision_log: AiDecisionLog = null
@@ -244,6 +247,10 @@ func _make_input_source(player_id: int) -> InputSource:
 	ai_input.arena = _arena_rect()
 	ai_input.rng = match_rng
 	ai_input.decision_log = decision_log
+	if ai_brain_factories.has(player_id):
+		var factory: Variant = ai_brain_factories[player_id]
+		if factory is Callable and (factory as Callable).is_valid():
+			ai_input.brain = (factory as Callable).call()
 	if _is_brawl_mode():
 		ai_input.difficulty = AiDifficulty.make_brawl_persona(player_id)
 	return ai_input

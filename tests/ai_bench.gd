@@ -88,6 +88,9 @@ var _engine_ready := false
 var _game_count_override := 0
 ## 覆盖的击杀数（--kills=N），0 = 用 KILLS_TO_WIN。
 var _kills_override := 0
+## 可选：将 P1 换为 RlBrain（--p1=rl --weights=res://scene/ai/weights/ppo_policy.json）。
+var _p1_brain_type := "rule"
+var _weights_path := RlBrain.DEFAULT_WEIGHTS_PATH
 
 
 func _process(_delta: float) -> bool:
@@ -147,6 +150,10 @@ func _start_next_game() -> void:
 	_main = main_instance
 	# 种子要在开局编排之前给：播种与注入都发生在 _on_mode_selected 里。
 	_main.match_seed = GAME_SEED + _game_index
+	if _p1_brain_type == "rl":
+		var w_path := _weights_path
+		_main.ai_brain_factories[1] = func() -> AiBrainBase:
+			return RlBrain.new(w_path)
 	root.add_child(_main)
 	# _ready 已跑完：两名玩家带着默认人类输入在待机，ModeChoose 把树暂停了。
 
@@ -248,3 +255,7 @@ func _initialize() -> void:
 			var kills := int(argument.trim_prefix("--kills="))
 			if kills > 0:
 				_kills_override = kills
+		if argument.begins_with("--p1="):
+			_p1_brain_type = argument.trim_prefix("--p1=").to_lower()
+		if argument.begins_with("--weights="):
+			_weights_path = argument.trim_prefix("--weights=")

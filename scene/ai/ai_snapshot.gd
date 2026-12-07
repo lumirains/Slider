@@ -32,8 +32,10 @@ var self_max_speed: float = 0.0
 var self_is_dead: bool = false
 ## 自身冲刺剩余冷却秒数（0.0 表示冲刺就绪且机动未受惩罚）。
 var self_dash_cooldown: float = 0.0
-## 自身船头当前是否具备击杀判定（仅冲刺期间为 true）。
+## 自身船头当前是否具备击杀判定（存活即为 true）。
 var self_is_lethal: bool = false
+## 自身当前是否处于无敌状态（冲刺期间或持有护盾增益时为 true）。
+var self_is_invulnerable: bool = false
 
 # —— 对手：上帝视角全图感知 ——
 
@@ -48,8 +50,10 @@ var opponent_velocity: Vector2 = Vector2.ZERO
 var opponent_facing: Vector2 = Vector2.UP
 ## 对手冲刺剩余冷却秒数（0.0 表示对手冲刺就绪）。
 var opponent_dash_cooldown: float = 0.0
-## 对手船头当前是否具备击杀判定（仅冲刺期间为 true）。
+## 对手船头当前是否具备击杀判定（存活即为 true）。
 var opponent_is_lethal: bool = false
+## 对手当前是否处于无敌状态（冲刺期间或持有护盾增益时为 true）。
+var opponent_is_invulnerable: bool = false
 ## 自己是否处于对手冲刺路径上（对手顶头高速瞄着我，或贴脸朝向我）。
 var in_opponent_dash_path: bool = false
 
