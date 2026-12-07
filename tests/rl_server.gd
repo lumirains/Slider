@@ -25,6 +25,9 @@ var _difficulty_name: String = "normal"
 var _step_frames: int = 3
 var _max_steps: int = 300
 var _use_steering: bool = true
+## 与 AiDifficulty 默认 reaction_delay=0.18 对齐，消除训练与 main.tscn 的延迟分布漂移。
+var _reaction_delay: float = 0.18
+var _snapshots: Array[AiSnapshot] = []
 
 var _server := TCPServer.new()
 var _client: StreamPeerTCP = null
@@ -66,6 +69,8 @@ func _initialize() -> void:
 			_max_steps = maxi(int(arg.trim_prefix("--max-steps=")), 10)
 		elif arg == "--raw-thrust":
 			_use_steering = false
+		elif arg.begins_with("--reaction-delay="):
+			_reaction_delay = maxf(float(arg.trim_prefix("--reaction-delay=")), 0.0)
 
 
 func _setup_engine_once() -> void:
@@ -199,10 +204,11 @@ func _handle_command(req: Dictionary) -> void:
 			_difficulty_name = String(req["difficulty"]).to_lower()
 		var seed_val := int(req.get("seed", -1))
 		_reset_episode(seed_val)
-		var snap := _rl_perception.build_snapshot(_sim_time)
-		_prev_dist = snap.opponent_distance()
+		var live_snap := _record_snapshot()
+		var obs_snap := _delayed_snapshot()
+		_prev_dist = live_snap.opponent_distance()
 		_send_json({
-			"obs": _obs_to_array(AiObsEncoder.encode(snap, _arena_rect())),
+			"obs": _obs_to_array(AiObsEncoder.encode(obs_snap, _arena_rect())),
 			"reward": 0.0,
 			"terminated": false,
 			"truncated": false,
@@ -223,12 +229,13 @@ func _handle_command(req: Dictionary) -> void:
 
 
 func _begin_step(action_id: int) -> void:
-	var snap := _rl_perception.build_snapshot(_sim_time)
-	var action := AiObsEncoder.decode_action(action_id, snap, _use_steering)
+	# 与 AiInput 一致：大脑决策与飞控均消费同一份延迟快照
+	var delayed_snap := _delayed_snapshot()
+	var action := AiObsEncoder.decode_action(action_id, delayed_snap, _use_steering)
 	var thrust := action.move_direction
 	if action.use_steering:
 		thrust = _flight_controller.compute_thrust(
-				snap, action.move_direction, _arena_rect(), action.apply_center_pull)
+				delayed_snap, action.move_direction, _arena_rect(), action.apply_center_pull)
 	_rl_was_dashing = _rl_player.is_invulnerable()
 	_rl_input.set_command(thrust, action.wants_dash)
 
@@ -239,8 +246,9 @@ func _begin_step(action_id: int) -> void:
 
 
 func _finish_step() -> void:
-	var snap := _rl_perception.build_snapshot(_sim_time)
-	var obs := AiObsEncoder.encode(snap, _arena_rect())
+	var live_snap := _record_snapshot()
+	var obs_snap := _delayed_snapshot()
+	var obs := AiObsEncoder.encode(obs_snap, _arena_rect())
 
 	var terminated := _rl_killed_opp or _opp_killed_rl
 	var truncated := (not terminated) and (_episode_steps >= _max_steps)
@@ -252,16 +260,16 @@ func _finish_step() -> void:
 		reward -= 10.0
 	else:
 		# 空放冲刺轻惩罚（从非无敌态触发冲刺但未击杀）
-		var started_dash := (not _rl_was_dashing) and snap.self_is_invulnerable
+		var started_dash := (not _rl_was_dashing) and live_snap.self_is_invulnerable
 		if started_dash:
 			reward -= 0.15
 
-		var dist := snap.opponent_distance()
-		var fwd := AiObsEncoder.forward_axis(snap)
-		var face_align := snap.self_facing.dot(fwd)
-		if snap.self_dash_cooldown <= 0.0:
+		var dist := live_snap.opponent_distance()
+		var fwd := AiObsEncoder.forward_axis(live_snap)
+		var face_align := live_snap.self_facing.dot(fwd)
+		if live_snap.self_dash_cooldown <= 0.0:
 			reward += 0.01 * maxf(face_align, 0.0)
-			if not snap.opponent_is_invulnerable:
+			if not live_snap.opponent_is_invulnerable:
 				reward += clampf(0.002 * (_prev_dist - dist), -0.08, 0.08)
 		else:
 			if dist < 300.0:
@@ -303,6 +311,7 @@ func _reset_episode(seed_val: int) -> void:
 
 	_episode_steps = 0
 	_sim_time = 0.0
+	_snapshots.clear()
 	_rl_killed_opp = false
 	_opp_killed_rl = false
 	_rl_was_dashing = false
@@ -334,6 +343,26 @@ func _reset_episode(seed_val: int) -> void:
 		(opp_input as OrbitTargetInput).puppet = _opp_player
 
 	_rl_perception.set_up(_rl_player, _players_container, null)
+
+
+func _record_snapshot() -> AiSnapshot:
+	var snap := _rl_perception.build_snapshot(_sim_time)
+	_snapshots.append(snap)
+	while _snapshots.size() > AiInput.SNAPSHOT_BUFFER_LIMIT:
+		_snapshots.remove_at(0)
+	return snap
+
+
+func _delayed_snapshot() -> AiSnapshot:
+	if _snapshots.is_empty():
+		return _record_snapshot()
+	if _reaction_delay <= 0.0:
+		return _snapshots[_snapshots.size() - 1]
+	var deadline := _sim_time - _reaction_delay
+	for i in range(_snapshots.size() - 1, -1, -1):
+		if _snapshots[i].time <= deadline:
+			return _snapshots[i]
+	return _snapshots[0]
 
 
 func _on_player_hit(killer_id: int, victim: Node2D) -> void:
