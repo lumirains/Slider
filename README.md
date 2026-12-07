@@ -1,6 +1,6 @@
 # Slider
 
-一款快节奏、零重力的 2D 飞船撞击街机游戏——**零手绘美术素材**，全部画面由 **Godot 原生粒子系统（`GPUParticles2D`）、自定义 Shader 与程序化矢量绘图（`_draw()`）** 构成。
+一款快节奏、零重力的 2D 飞船撞击街机游戏。
 
 ![Slider 实机演示](docs/media/gameplay.gif)
 
