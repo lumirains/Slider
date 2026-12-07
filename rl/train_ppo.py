@@ -15,11 +15,22 @@ from slider_env import SliderEnv
 
 
 class WinRateCallback(BaseCallback):
-    def __init__(self, log_every: int = 5000, window: int = 100) -> None:
+    def __init__(
+        self,
+        log_every: int = 5000,
+        window: int = 100,
+        pool_dir: Path | None = None,
+        snapshot_every: int = 0,
+        use_powerups: bool = False,
+    ) -> None:
         super().__init__()
         self.log_every = log_every
         self._outcomes: deque[str] = deque(maxlen=window)
         self._last_log = 0
+        self.pool_dir = pool_dir
+        self.snapshot_every = snapshot_every
+        self.use_powerups = use_powerups
+        self._last_snapshot = 0
 
     def _on_step(self) -> bool:
         infos = self.locals.get("infos", [])
@@ -39,10 +50,26 @@ class WinRateCallback(BaseCallback):
                 f"win={wins/n*100:5.1f}% lose={losses/n*100:5.1f}% timeout={timeouts/n*100:5.1f}%",
                 flush=True,
             )
+
+        if (
+            self.pool_dir is not None
+            and self.snapshot_every > 0
+            and self.num_timesteps - self._last_snapshot >= self.snapshot_every
+        ):
+            self._last_snapshot = self.num_timesteps
+            snap_path = self.pool_dir / f"gen_{self.num_timesteps:06d}.json"
+            export_ppo_to_json(self.model, snap_path, use_powerups=self.use_powerups)
         return True
 
 
-def make_env_fn(opponent: str, difficulty: str, step_frames: int, max_steps: int, powerups: bool):
+def make_env_fn(
+    opponent: str,
+    difficulty: str,
+    step_frames: int,
+    max_steps: int,
+    powerups: bool,
+    pool_dir: str,
+):
     def _init() -> SliderEnv:
         return SliderEnv(
             opponent=opponent,
@@ -50,6 +77,7 @@ def make_env_fn(opponent: str, difficulty: str, step_frames: int, max_steps: int
             step_frames=step_frames,
             max_steps=max_steps,
             powerups=powerups,
+            pool_dir=pool_dir,
         )
 
     return _init
@@ -57,7 +85,7 @@ def make_env_fn(opponent: str, difficulty: str, step_frames: int, max_steps: int
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--opponent", default="circle", choices=["circle", "rule"])
+    parser.add_argument("--opponent", default="circle", choices=["circle", "rule", "selfplay"])
     parser.add_argument("--difficulty", default="normal")
     parser.add_argument("--timesteps", type=int, default=40000)
     parser.add_argument("--n-envs", type=int, default=4)
@@ -67,11 +95,23 @@ def main() -> None:
     parser.add_argument("--save", default="rl/checkpoints/ppo_slider")
     parser.add_argument("--export", default="scene/ai/weights/ppo_policy.json")
     parser.add_argument("--powerups", action="store_true")
+    parser.add_argument("--pool-dir", default="rl/checkpoints/pool")
+    parser.add_argument("--snapshot-every", type=int, default=50000)
     parser.add_argument("--device", default="cpu", help="cpu or cuda (cpu is often faster for 64x64 MLP)")
     args = parser.parse_args()
 
+    pool_dir_path = Path(args.pool_dir).resolve() if args.opponent == "selfplay" else None
+    pool_dir_str = str(pool_dir_path) if pool_dir_path is not None else ""
+
     env_fns = [
-        make_env_fn(args.opponent, args.difficulty, args.step_frames, args.max_steps, args.powerups)
+        make_env_fn(
+            args.opponent,
+            args.difficulty,
+            args.step_frames,
+            args.max_steps,
+            args.powerups,
+            pool_dir_str,
+        )
         for _ in range(args.n_envs)
     ]
     vec_env = SubprocVecEnv(env_fns) if args.n_envs > 1 else DummyVecEnv(env_fns)
@@ -97,7 +137,19 @@ def main() -> None:
                 verbose=0,
             )
 
-        model.learn(total_timesteps=args.timesteps, callback=WinRateCallback(log_every=4000))
+        if pool_dir_path is not None:
+            pool_dir_path.mkdir(parents=True, exist_ok=True)
+            seed_snap = pool_dir_path / "gen_000000.json"
+            if not seed_snap.exists():
+                export_ppo_to_json(model, seed_snap, use_powerups=args.powerups)
+
+        cb = WinRateCallback(
+            log_every=4000,
+            pool_dir=pool_dir_path,
+            snapshot_every=args.snapshot_every if pool_dir_path is not None else 0,
+            use_powerups=args.powerups,
+        )
+        model.learn(total_timesteps=args.timesteps, callback=cb)
 
         save_path = Path(args.save)
         save_path.parent.mkdir(parents=True, exist_ok=True)

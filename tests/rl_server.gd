@@ -26,6 +26,7 @@ var _step_frames: int = 3
 var _max_steps: int = 300
 var _use_steering: bool = true
 var _enable_powerups: bool = false
+var _pool_dir: String = ""
 ## 与 AiDifficulty 默认 reaction_delay=0.18 对齐，消除训练与 main.tscn 的延迟分布漂移。
 var _reaction_delay: float = 0.18
 var _snapshots: Array[AiSnapshot] = []
@@ -74,6 +75,8 @@ func _initialize() -> void:
 			_use_steering = false
 		elif arg == "--powerups":
 			_enable_powerups = true
+		elif arg.begins_with("--pool-dir="):
+			_pool_dir = arg.trim_prefix("--pool-dir=")
 		elif arg.begins_with("--reaction-delay="):
 			_reaction_delay = maxf(float(arg.trim_prefix("--reaction-delay=")), 0.0)
 
@@ -463,8 +466,42 @@ func _make_opponent_input() -> InputSource:
 	ai_input.arena = _arena_rect()
 	ai_input.rng = _rng
 	ai_input.decision_log = null
+
+	if _opponent_mode == "selfplay":
+		var pool := _list_pool_weights()
+		# 80% 抽历史模型池自博弈，20% 混打 RuleBrain(mixed) 锚定策略防退化
+		if not pool.is_empty() and _rng.randf() < 0.8:
+			var chosen := pool[_rng.randi_range(0, pool.size() - 1)]
+			var rl_opp := RlBrain.new(chosen)
+			rl_opp.use_steering = _use_steering
+			ai_input.brain = rl_opp
+			var d := AiDifficulty.new()
+			d.reaction_delay = _reaction_delay
+			ai_input.difficulty = d
+			return ai_input
+		ai_input.difficulty = _make_difficulty("mixed")
+		return ai_input
+
 	ai_input.difficulty = _make_difficulty(_difficulty_name)
 	return ai_input
+
+
+func _list_pool_weights() -> Array[String]:
+	var files: Array[String] = []
+	if _pool_dir.is_empty():
+		return files
+	var dir := DirAccess.open(_pool_dir)
+	if dir == null:
+		return files
+	dir.list_dir_begin()
+	var fname := dir.get_next()
+	while not fname.is_empty():
+		if not dir.current_is_dir() and fname.ends_with(".json"):
+			files.append(_pool_dir.path_join(fname))
+		fname = dir.get_next()
+	dir.list_dir_end()
+	files.sort()
+	return files
 
 
 func _make_difficulty(diff_name: String) -> AiDifficulty:
