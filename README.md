@@ -49,7 +49,7 @@
 
 ## 🛠️ 运行与测试
 
-- **引擎版本**：Godot **4.7.2**（纯 GDScript，MIT 协议；第三方字体与音乐许可见 [CREDITS.md](CREDITS.md)）。
+- **引擎版本**：Godot **4.7.2**（纯 GDScript，MIT 协议；字体许可见 [OFL.txt](assets/fonts/OFL.txt)）。
 - **本地运行**：使用 Godot 4.7.2 打开本项目直接运行（桌面端默认 `Forward Plus`，Web 导出自动切换为 `Compatibility / WebGL 2`）。
 - **无头自动化校验**：
   ```bash
