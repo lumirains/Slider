@@ -219,6 +219,7 @@ func add_player(player_id: int, forced_spawn_pos: Variant = null,
 
 	instance.player_die.connect(_on_player_die)
 	instance.hit_landed.connect(_on_player_hit)
+	instance.super_dash_event.connect(_on_player_super_dash_event)
 
 	players.add_child(instance)
 	if grant_respawn_invuln:
@@ -341,6 +342,13 @@ func exit() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	SceneLoader.change_to("res://scene/ui/main_menu.tscn")
+
+
+func _on_player_super_dash_event(event_type: String, _at: Vector2) -> void:
+	if event_type == "start":
+		shake_camera(9.5, 0.14, false)
+	elif event_type == "wall_hit":
+		shake_camera(15.0, 0.18, false)
 
 
 ## 玩家撞到东西：

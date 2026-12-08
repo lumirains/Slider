@@ -13,9 +13,8 @@
 class_name VelocityComponent
 extends Node
 
-## 速度上限，单位 px/s。
-## 调到 400 以下会失去滑行感；900 以上容易穿过 16px 宽的边界。
-@export var max_speed: float = 800.0
+## 速度上限，单位 px/s（边界墙已加固至 200px 厚，可安全支持更高巡航极速）。
+@export var max_speed: float = 920.0
 
 ## 加速度系数，越大越跟手。它是指数平滑的系数，不是每帧固定增量。
 @export var acceleration: float = 1.0

@@ -35,18 +35,27 @@ const DASH_RECOVER_DURATION: float = 0.08
 ## 冲刺结束后进入冷却的时长，单位秒。冷却期间不可再次冲刺，但保留完整机动手感。
 const DASH_COOLDOWN_DURATION: float = 2.0
 
+## 最低击杀速度阈值（px/s，约 39% max_speed）：常规移动需达此速度船头才进入致命态，
+## 冲刺期间与持有暴走超频（OVERDRIVE）增益时无视此阈值。
+const LETHAL_SPEED_THRESHOLD: float = 360.0
 ## 冲刺瞬间的速度倍率（相对 max_speed）。
 const DASH_BOOST_SCALE: float = 2.0
-## 超频冲刺增益期间的冲刺速度倍率与冷却时长。
-const SUPER_DASH_BOOST_SCALE: float = 2.5
-const SUPER_DASH_COOLDOWN_DURATION: float = 0.55
-## 暴走超频增益期间的常规极速与转向加速度倍率（温和提速，保持可控手感）。
+## 金色超频冲刺（激光列车）参数：3.0x 极速、0.30s 横穿大半屏、2.4x 判定宽度与极短 0.22s 冷却。
+const SUPER_DASH_BOOST_SCALE: float = 3.0
+const SUPER_DASH_BOOST_DURATION: float = 0.30
+const SUPER_DASH_COOLDOWN_DURATION: float = 0.22
+const SUPER_DASH_HIT_RADIUS_SCALE: float = 2.4
+const SUPER_DASH_VISUAL_SCALE: float = 1.85
+## 暴走超频增益期间的常规极速与转向加速度倍率（温和提速，并无视最低击杀速度阈值）。
 const OVERDRIVE_SPEED_SCALE: float = 1.22
 const OVERDRIVE_ACCEL_SCALE: float = 1.50
 ## 冲刺收尾时的速度倍率（相对 max_speed）。
 const DASH_RECOVER_SCALE: float = 0.2
 ## 重生短无敌保护时长（秒），防止被对手蹲守出生点秒杀。
 const RESPAWN_INVULN_DURATION: float = 1.5
+## 非致命弹反（低速未破防 / 撞击无敌）的法向推开速度与单目标防抖冷却。
+const DEFLECT_IMPULSE_SPEED: float = 240.0
+const DEFLECT_COOLDOWN: float = 0.20
 
 ## 粒子材质母版：所有队伍（1P/2P/3P+）统一以 1P 的手调 .tres 为母版，
 ## 按黄金比例色轮（0.61803398875）做整体色相旋转（Hue-Shift）：
@@ -66,6 +75,10 @@ const SETTINGS_PATH := "user://settings.cfg"
 ## 玩家（1P）当前选定的色相偏移；所有 AI 仍在其基础上按黄金角错开，永不撞色。
 static var player1_hue_shift: float = 0.0
 static var _settings_loaded: bool = false
+## 全员共享的“速度达标（致命态）”纯白/电青破风粒子材质，一眼区分致命与非致命状态。
+static var _shared_supersonic_material: ParticleProcessMaterial = null
+## 全员共享的金色超频冲刺（激光列车）宽幅粒子光束材质。
+static var _shared_super_dash_material: ParticleProcessMaterial = null
 
 ## 玩家编号：1 为 1P，2 为 2P。它决定三件事：用哪套材质、出生在左边还是右边、
 ## 信号里上报给 Main 的身份。读哪一组输入动作这件事归注入的输入源
@@ -78,8 +91,11 @@ var input_source: InputSource
 
 @onready var velocity_component: VelocityComponent = %VelocityComponent
 @onready var inspector: Area2D = %Inspector
+@onready var visual: Node2D = $Visual
 @onready var body: GPUParticles2D = %Body
 @onready var head: GPUParticles2D = %Head
+@onready var supersonic_fx: GPUParticles2D = %SupersonicFx
+@onready var super_dash_fx: GPUParticles2D = %SuperDashFx
 @onready var hit: GPUParticles2D = %Hit
 @onready var body_shape: CollisionShape2D = $CollisionShape2D
 @onready var head_shape: CollisionShape2D = $Visual/Head/Inspector/CollisionShape2D
@@ -90,7 +106,14 @@ signal player_die(player_id: int, at: Vector2)
 ## 自己撞到了某个对象。分数不由玩家决定，所以这里只上报"撞到了谁"。
 signal hit_landed(player_id: int, victim: Node2D)
 
+## 金色超频冲刺关键演出事件（"start" / "wall_hit"），供 Main 联动轻度镜头震动。
+signal super_dash_event(event_type: String, at: Vector2)
+
 var _is_dashing: bool = false
+var _dash_phase: int = 0 # 0=IDLE, 1=BOOST, 2=RECOVER
+var _dash_phase_left: float = 0.0
+var _is_super_dashing: bool = false
+var _dash_dir: Vector2 = Vector2.UP
 var _is_dead: bool = false
 ## 冲刺剩余冷却时间（秒），走物理帧递减以保证同 seed 确定性。
 var _dash_cooldown_left: float = 0.0
@@ -100,6 +123,14 @@ var _active_buffs: Dictionary = {}
 var _buff_visual_time: float = 0.0
 ## 重生保护剩余无敌秒数（仅重生时赋予，走物理帧递减）。
 var _respawn_invuln_left: float = 0.0
+## 碰撞箱基准半径（供扫掠判定与金色冲刺动态缩放共用）。
+var _base_head_hit_radius: float = AI_HEAD_HIT_RADIUS
+var _base_body_hurt_radius: float = AI_BODY_HURT_RADIUS
+## 单目标弹反冷却（victim instance_id -> 剩余秒数），防连续帧重复弹反。
+var _deflect_cooldowns: Dictionary = {}
+var _was_drawing_overlay: bool = false
+## 速度达标破风粒子的平滑燃起强度（0..1），避免刚越过速度阈值时瞬间满喷显得突兀。
+var _supersonic_intensity: float = 0.0
 
 # 最后一次真正移动的方向。冲刺取方向时如果速度为零、也没按方向键，就用它，
 # 否则"站着按冲刺"会静默失败。初值朝上，与头部初始朝向一致。
@@ -118,30 +149,59 @@ func _ready() -> void:
 ## 按操控身份微调碰撞箱：为人类玩家提供温和的街机宽容判定，AI 之间保持完全对称。
 func _apply_hitbox_tuning() -> void:
 	var is_human := input_source is HumanInput
+	_base_body_hurt_radius = HUMAN_BODY_HURT_RADIUS if is_human else AI_BODY_HURT_RADIUS
+	_base_head_hit_radius = HUMAN_HEAD_HIT_RADIUS if is_human else AI_HEAD_HIT_RADIUS
 	if body_shape.shape is CircleShape2D:
 		var bs := body_shape.shape.duplicate() as CircleShape2D
-		bs.radius = HUMAN_BODY_HURT_RADIUS if is_human else AI_BODY_HURT_RADIUS
+		bs.radius = _base_body_hurt_radius
 		body_shape.shape = bs
 	if head_shape.shape is CircleShape2D:
 		var hs := head_shape.shape.duplicate() as CircleShape2D
-		hs.radius = HUMAN_HEAD_HIT_RADIUS if is_human else AI_HEAD_HIT_RADIUS
+		hs.radius = _base_head_hit_radius
 		head_shape.shape = hs
+
+
+## 同步冲刺体型膨胀：金色列车冲刺期间同步放大视觉与船头判定半径。
+func _set_super_dash_scale(active: bool) -> void:
+	visual.scale = Vector2.ONE * (SUPER_DASH_VISUAL_SCALE if active else 1.0)
+	if head_shape.shape is CircleShape2D:
+		(head_shape.shape as CircleShape2D).radius = get_effective_head_radius()
+
+
+func get_effective_head_radius() -> float:
+	if _is_super_dashing and _dash_phase == 1:
+		return _base_head_hit_radius * SUPER_DASH_HIT_RADIUS_SCALE
+	return _base_head_hit_radius
+
+
+func get_body_hurt_radius() -> float:
+	return _base_body_hurt_radius
 
 
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 
+	_buff_visual_time += delta
+
 	if _dash_cooldown_left > 0.0 and not _is_dashing:
 		_dash_cooldown_left = maxf(_dash_cooldown_left - delta, 0.0)
 
 	if _respawn_invuln_left > 0.0:
 		_respawn_invuln_left = maxf(_respawn_invuln_left - delta, 0.0)
-		_buff_visual_time += delta
-		queue_redraw()
+
+	if not _deflect_cooldowns.is_empty():
+		var expired_deflects: Array[int] = []
+		for vid in _deflect_cooldowns.keys():
+			var rem := float(_deflect_cooldowns[vid]) - delta
+			if rem <= 0.0:
+				expired_deflects.append(int(vid))
+			else:
+				_deflect_cooldowns[vid] = rem
+		for vid in expired_deflects:
+			_deflect_cooldowns.erase(vid)
 
 	if not _active_buffs.is_empty():
-		_buff_visual_time += delta
 		var expired: Array[int] = []
 		for btype in _active_buffs.keys():
 			var entry: Dictionary = _active_buffs[btype]
@@ -150,36 +210,40 @@ func _physics_process(delta: float) -> void:
 				expired.append(int(btype))
 		for btype in expired:
 			_active_buffs.erase(btype)
-		queue_redraw()
 
-	# 冲刺判定轮询输入契约。wants_dash() 是一次性回答，而且必须放在
-	# 下面的提前返回之前问——否则冲刺或冷却期间按下的那一下不会被消费，
-	# 会憋到结束后突然冒出来一次迟到的冲刺。
+	# 冲刺判定轮询输入契约。wants_dash() 是一次性回答，且必须放在移动推进之前消费。
 	if input_source.wants_dash():
 		dash(_dash_direction())
 
-	# 冲刺期间不接受转向，保持冲刺开始时的速度方向。
-	# dash() 起步时已经按冲刺速度走了一步，这里同帧再走一步：
-	# 两步合起来才是冲刺的实际起步位移（旧版是输入分发和物理帧各走一步）。
+	var prev_head_pos := head.global_position
+
 	if _is_dashing:
 		velocity_component.move(self)
 		_update_head_transform()
-		_update_combat_visuals()
-		return
+		_check_swept_player_contacts(prev_head_pos, head.global_position)
+		if _is_dead:
+			return
+		_advance_dash_phase(delta)
+	else:
+		var has_overdrive := has_buff(Powerup.Type.OVERDRIVE)
+		var accel_scale := OVERDRIVE_ACCEL_SCALE if has_overdrive else 1.0
+		var speed_scale := OVERDRIVE_SPEED_SCALE if has_overdrive else 1.0
+		velocity_component.accelerate_in_direction(
+				input_source.get_movement_direction(), delta, accel_scale, speed_scale)
+		velocity_component.move(self)
+		_update_head_transform()
+		_check_swept_player_contacts(prev_head_pos, head.global_position)
+		if _is_dead:
+			return
+		# 记录朝向。加下限以忽略刹停残余微小速度的抖动。
+		if velocity.length() > 1.0:
+			_last_facing = velocity.normalized()
 
-	var has_overdrive := has_buff(Powerup.Type.OVERDRIVE)
-	var accel_scale := OVERDRIVE_ACCEL_SCALE if has_overdrive else 1.0
-	var speed_scale := OVERDRIVE_SPEED_SCALE if has_overdrive else 1.0
-	velocity_component.accelerate_in_direction(
-			input_source.get_movement_direction(), delta, accel_scale, speed_scale)
-	velocity_component.move(self)
-	_update_head_transform()
-	_update_combat_visuals()
-
-	# 记录朝向。加一个下限是为了忽略刹停时的残余微小速度，
-	# 否则松手瞬间的方向抖动会被记下来。
-	if velocity.length() > 1.0:
-		_last_facing = velocity.normalized()
+	_update_combat_visuals(delta)
+	var needs_overlay := _respawn_invuln_left > 0.0 or not _active_buffs.is_empty()
+	if needs_overlay or _was_drawing_overlay:
+		queue_redraw()
+	_was_drawing_overlay = needs_overlay
 
 
 ## 头部绕身体转：位置和角度在物理帧同步更新，因为伤害判定区 Inspector 挂在 Head 下，
@@ -203,35 +267,61 @@ func _dash_direction() -> Vector2:
 	return direction
 
 
-## 沿 direction 冲刺：先提到 2 倍速保持 0.12 秒，再降到 0.2 倍速保持 0.08 秒。
-## 这里直接改写组件里的 velocity，所以组件本身不需要知道"冲刺"这个概念。
+## 沿 direction 冲刺：物理帧状态机驱动（BOOST → RECOVER → 冷却），
+## 彻底消除旧版重复 move() 瞬移，并支持金色超频冲刺撞墙提前急停。
 func dash(direction: Vector2) -> void:
 	if _is_dashing or _is_dead or _dash_cooldown_left > 0.0:
 		return
 
+	var dir := direction.normalized() if direction.length_squared() > 0.0001 else _last_facing
 	_is_dashing = true
-	var boost_scale := SUPER_DASH_BOOST_SCALE if has_buff(Powerup.Type.SUPER_DASH) else DASH_BOOST_SCALE
-	velocity_component.velocity = direction * velocity_component.max_speed * boost_scale
-	velocity_component.move(self)
+	_dash_phase = 1
+	_dash_dir = dir
+	_last_facing = dir
+	_is_super_dashing = has_buff(Powerup.Type.SUPER_DASH)
 
-	# 两段计时放物理相位（create_timer 第三参）：SceneTreeTimer 默认按渲染帧的
-	# 墙钟 delta 计时，收尾落在哪个物理帧之间会随帧率漂移，同 seed 的整局
-	# 状态序列因此不可复现（ROADMAP 第 4 节）。物理相位按物理 delta 计时，
-	# 第几步收尾是恒定的；process_always = false 确保暂停时同步冻结。
-	await get_tree().create_timer(DASH_BOOST_DURATION, false, true).timeout
-	# 冲刺途中可能已经被撞死了，节点已进入死亡流程或已被释放，不能再改写状态。
-	if not is_instance_valid(self) or _is_dead:
-		return
+	var boost_scale := SUPER_DASH_BOOST_SCALE if _is_super_dashing else DASH_BOOST_SCALE
+	_dash_phase_left = SUPER_DASH_BOOST_DURATION if _is_super_dashing else DASH_BOOST_DURATION
+	velocity_component.velocity = dir * velocity_component.max_speed * boost_scale
+	_update_head_transform()
 
-	velocity_component.velocity = velocity.normalized() * velocity_component.max_speed * DASH_RECOVER_SCALE
+	if _is_super_dashing:
+		_set_super_dash_scale(true)
+		super_dash_event.emit("start", global_position)
 
-	await get_tree().create_timer(DASH_RECOVER_DURATION, false, true).timeout
-	if not is_instance_valid(self) or _is_dead:
-		return
 
-	_is_dashing = false
-	_dash_cooldown_total = SUPER_DASH_COOLDOWN_DURATION if has_buff(Powerup.Type.SUPER_DASH) else DASH_COOLDOWN_DURATION
-	_dash_cooldown_left = _dash_cooldown_total
+## 推进物理帧冲刺状态机：处理金色列车撞墙提前急停、光束余晖与收尾冷却。
+func _advance_dash_phase(delta: float) -> void:
+	if _dash_phase == 1 and _is_super_dashing:
+		for i in range(get_slide_collision_count()):
+			var col := get_slide_collision(i)
+			if col != null and col.get_normal().dot(_dash_dir) < -0.25:
+				_end_dash_boost(true, col.get_position(), col.get_normal())
+				return
+
+	_dash_phase_left -= delta
+	if _dash_phase == 1 and _dash_phase_left <= 0.0:
+		_end_dash_boost(false, Vector2.ZERO, Vector2.ZERO)
+	elif _dash_phase == 2 and _dash_phase_left <= 0.0:
+		_is_dashing = false
+		_dash_phase = 0
+		var used_super := _is_super_dashing
+		_is_super_dashing = false
+		_dash_cooldown_total = SUPER_DASH_COOLDOWN_DURATION if (used_super or has_buff(Powerup.Type.SUPER_DASH)) else DASH_COOLDOWN_DURATION
+		_dash_cooldown_left = _dash_cooldown_total
+
+
+func _end_dash_boost(hit_wall: bool, wall_pos: Vector2, wall_normal: Vector2) -> void:
+	if _is_super_dashing:
+		if hit_wall:
+			CombatFx.spawn_wall_burst(get_parent(), wall_pos, wall_normal)
+			super_dash_event.emit("wall_hit", wall_pos)
+		_set_super_dash_scale(false)
+
+	_dash_phase = 2
+	_dash_phase_left = DASH_RECOVER_DURATION
+	var recover_dir := velocity.normalized() if velocity.length_squared() > 1.0 else _dash_dir
+	velocity_component.velocity = recover_dir * velocity_component.max_speed * DASH_RECOVER_SCALE
 
 
 ## 播放一次受击粒子。粒子是 one_shot，restart() 会从头再放一次。
@@ -250,9 +340,16 @@ func get_facing() -> Vector2:
 	return _last_facing
 
 
-## 船头当前是否具备击杀判定：只要存活，船头撞到对手身体即可完成击杀。
+## 船头当前是否具备击杀判定：
+## - 冲刺期间（含金色激光冲刺）强制致命；
+## - 持有粉球暴走超频（OVERDRIVE）时无视最低速度阈值，全程致命；
+## - 常规滑行需速度达到 LETHAL_SPEED_THRESHOLD（420 px/s）以上才进入致命态。
 func is_lethal() -> bool:
-	return not _is_dead
+	if _is_dead:
+		return false
+	if _is_dashing or has_buff(Powerup.Type.OVERDRIVE):
+		return true
+	return velocity.length() >= LETHAL_SPEED_THRESHOLD
 
 
 ## 当前是否处于无敌状态：冲刺期间、持有护盾增益或处于重生保护期时免疫撞击伤害。
@@ -305,10 +402,11 @@ func get_dash_cooldown_ratio() -> float:
 	return clampf(_dash_cooldown_left / maxf(_dash_cooldown_total, 0.01), 0.0, 1.0)
 
 
-## 同心多层光环展示所有同时持有的增益与重生保护无敌环。
+## 同心多层光环展示所有同时持有的增益与重生保护无敌环（速度达标与激光冲刺均由 GPU 粒子呈现）。
 func _draw() -> void:
 	if _is_dead:
 		return
+
 	if _respawn_invuln_left > 0.0:
 		var ratio := clampf(_respawn_invuln_left / RESPAWN_INVULN_DURATION, 0.0, 1.0)
 		var blink := 0.55 + 0.45 * sin(_buff_visual_time * 18.0)
@@ -339,17 +437,17 @@ func get_dash_cooldown_left() -> float:
 	return _dash_cooldown_left
 
 
-## 通过 GPU 粒子密度（amount_ratio）与流速（speed_scale）表现战斗状态，保持原有霓虹纯色：
-## - 船身（Body）：冲刺冷却期间粒子变少、变慢，随冷却进度回升，就绪瞬间恢复满喷发；
-## - 船头（Head）：冲刺致命期满载高速喷射；冷却期稀疏缓慢；平时保持蓄势状态。
-func _update_combat_visuals() -> void:
+## 通过 GPU 粒子密度（amount_ratio）、流速（speed_scale）与共享音爆粒子表现战斗状态：
+## - 船身（Body）/ 船头（Head）：表达冲刺冷却与冲刺爆发；
+## - 共享破风粒子（SupersonicFx）：通过 emitting 开关 + 平滑渐入密度实现自然燃起与飘散，绝不突兀显隐。
+func _update_combat_visuals(delta: float = 0.0) -> void:
 	if _is_dashing:
 		body.amount_ratio = 1.0
-		body.speed_scale = 2.0
+		body.speed_scale = 2.8 if _is_super_dashing else 2.0
 		head.amount_ratio = 1.0
-		head.speed_scale = 2.5
+		head.speed_scale = 3.2 if _is_super_dashing else 2.5
 	elif _dash_cooldown_left > 0.0:
-		var progress := 1.0 - clampf(_dash_cooldown_left / DASH_COOLDOWN_DURATION, 0.0, 1.0)
+		var progress := 1.0 - clampf(_dash_cooldown_left / maxf(_dash_cooldown_total, 0.01), 0.0, 1.0)
 		body.amount_ratio = lerpf(0.25, 0.85, progress)
 		body.speed_scale = lerpf(0.35, 0.85, progress)
 		head.amount_ratio = 0.22
@@ -360,12 +458,51 @@ func _update_combat_visuals() -> void:
 		head.amount_ratio = 0.75
 		head.speed_scale = 1.0
 
+	if is_instance_valid(super_dash_fx):
+		super_dash_fx.emitting = _is_super_dashing and _dash_phase == 1
 
-## 进入死亡流程。幂等：已死或处于无敌期（冲刺/护盾）时直接忽略。
+	if is_instance_valid(supersonic_fx):
+		var lethal := is_lethal() and not (_is_super_dashing and _dash_phase == 1)
+		var has_overdrive := has_buff(Powerup.Type.OVERDRIVE)
+		var base_col := Color(1.0, 0.68, 0.94, 1.0) if has_overdrive else Color.WHITE
+		# 保持 amount_ratio 恒为 1.0（绝不在运行中压低它去截断场上正在飘散的旧粒子）：
+		# - 达标时打开 emitting，并用平滑淡入的透明度与流速渐燃；
+		# - 离开阈值时仅关闭 emitting（不改透明度、不截断），让已发射粒子完整走完 0.48s 尾迹自然消散。
+		supersonic_fx.amount_ratio = 1.0
+		if lethal:
+			var target_speed := 1.80
+			if not _is_dashing:
+				if has_overdrive:
+					target_speed = 1.30
+				else:
+					var speed_t := clampf((velocity.length() - LETHAL_SPEED_THRESHOLD) / 560.0, 0.0, 1.0)
+					target_speed = lerpf(0.90, 1.50, speed_t)
+			var blend := 1.0 - exp(-7.0 * maxf(delta, 0.016))
+			_supersonic_intensity = lerpf(_supersonic_intensity, 1.0, blend)
+			supersonic_fx.speed_scale = target_speed
+			base_col.a = _supersonic_intensity
+			supersonic_fx.modulate = base_col
+			if not supersonic_fx.emitting:
+				supersonic_fx.emitting = true
+		else:
+			if supersonic_fx.emitting:
+				supersonic_fx.emitting = false
+			# 仅在未发射且尾流自然消散后缓慢回落，避免中途瞬间闪暗或再次点燃时截断旧粒子
+			var decay := 1.0 - exp(-3.5 * maxf(delta, 0.016))
+			_supersonic_intensity = lerpf(_supersonic_intensity, 0.0, decay)
+			base_col.a = maxf(_supersonic_intensity, 0.25)
+			supersonic_fx.modulate = base_col
+
+
+## 进入死亡流程。幂等：已死或处于无敌期（冲刺/护盾/重生）时直接忽略。
 func die() -> void:
 	if _is_dead or is_invulnerable():
 		return
 	_is_dead = true
+	_is_dashing = false
+	_dash_phase = 0
+	_is_super_dashing = false
+	_set_super_dash_scale(false)
 	_active_buffs.clear()
 	_respawn_invuln_left = 0.0
 	queue_redraw()
@@ -379,6 +516,10 @@ func die() -> void:
 
 	body.emitting = false
 	head.emitting = false
+	if is_instance_valid(supersonic_fx):
+		supersonic_fx.emitting = false
+	if is_instance_valid(super_dash_fx):
+		super_dash_fx.emitting = false
 
 	player_die.emit(player_id, global_position)
 
@@ -388,13 +529,115 @@ func die() -> void:
 		queue_free()
 
 
-## 按队伍挂上对应颜色的粒子材质：
-## 全部队伍统一基于 1P 手调母版做黄金比例色相旋转（偏移为 0 时直接复用原版母版）。
+## 按队伍挂上对应颜色的粒子材质，并为速度达标与金色列车冲刺绑定全员共享粒子材质。
 func _apply_team_materials() -> void:
 	var shift := Player.hue_shift_for_player(player_id)
 	body.process_material = Player.create_body_material(shift)
 	head.process_material = Player.create_head_material(shift)
 	hit.process_material = Player.create_hit_material(shift)
+	if is_instance_valid(supersonic_fx):
+		supersonic_fx.process_material = Player.get_shared_supersonic_material()
+	if is_instance_valid(super_dash_fx):
+		super_dash_fx.process_material = Player.get_shared_super_dash_material()
+
+
+## 全员共享的“速度达标（致命态）”破风流光粒子材质（无 trail_enabled，WebGL2 兼容）。
+static func get_shared_supersonic_material() -> ParticleProcessMaterial:
+	if _shared_supersonic_material != null:
+		return _shared_supersonic_material
+	var mat := ParticleProcessMaterial.new()
+	mat.particle_flag_disable_z = true
+	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	mat.emission_ring_radius = 12.0
+	mat.emission_ring_inner_radius = 6.0
+	mat.emission_ring_height = 0.0
+	mat.direction = Vector3(0.0, 1.0, 0.0)
+	mat.spread = 15.0
+	mat.initial_velocity_min = 240.0
+	mat.initial_velocity_max = 390.0
+	mat.radial_accel_min = -42.0
+	mat.radial_accel_max = -18.0
+	mat.damping_min = 120.0
+	mat.damping_max = 220.0
+	mat.gravity = Vector3.ZERO
+	mat.angle_min = -180.0
+	mat.angle_max = 180.0
+	mat.scale_min = 4.5
+	mat.scale_max = 8.5
+	mat.color = Color.WHITE
+
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.0))
+	scale_curve.add_point(Vector2(0.18, 1.0))
+	scale_curve.add_point(Vector2(0.65, 0.55))
+	scale_curve.add_point(Vector2(1.0, 0.0))
+	var scale_tex := CurveTexture.new()
+	scale_tex.curve = scale_curve
+	mat.scale_curve = scale_tex
+
+	var grad := Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.14, 0.42, 0.74, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(0.82, 0.97, 1.0, 0.92),
+		Color(0.38, 0.80, 1.0, 0.48),
+		Color(0.20, 0.55, 1.0, 0.0),
+	])
+	var ramp_tex := GradientTexture1D.new()
+	ramp_tex.gradient = grad
+	mat.color_ramp = ramp_tex
+
+	_shared_supersonic_material = mat
+	return _shared_supersonic_material
+
+
+## 全员共享的金色超频冲刺（激光列车）宽幅高能粒子光束材质。
+static func get_shared_super_dash_material() -> ParticleProcessMaterial:
+	if _shared_super_dash_material != null:
+		return _shared_super_dash_material
+	var mat := ParticleProcessMaterial.new()
+	mat.particle_flag_disable_z = true
+	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	mat.emission_box_extents = Vector3(22.0, 10.0, 0.0)
+	mat.direction = Vector3(0.0, 1.0, 0.0)
+	mat.spread = 12.0
+	mat.initial_velocity_min = 70.0
+	mat.initial_velocity_max = 190.0
+	mat.damping_min = 140.0
+	mat.damping_max = 260.0
+	mat.gravity = Vector3.ZERO
+	mat.angle_min = -180.0
+	mat.angle_max = 180.0
+	mat.scale_min = 9.0
+	mat.scale_max = 18.0
+	mat.color = Color.WHITE
+
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.65))
+	scale_curve.add_point(Vector2(0.18, 1.0))
+	scale_curve.add_point(Vector2(0.70, 0.62))
+	scale_curve.add_point(Vector2(1.0, 0.0))
+	var scale_tex := CurveTexture.new()
+	scale_tex.curve = scale_curve
+	mat.scale_curve = scale_tex
+
+	var grad := Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.25, 0.62, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 0.94, 1.0),
+		Color(1.0, 0.88, 0.30, 0.98),
+		Color(1.0, 0.56, 0.08, 0.68),
+		Color(0.95, 0.28, 0.02, 0.0),
+	])
+	var ramp_tex := GradientTexture1D.new()
+	ramp_tex.gradient = grad
+	mat.color_ramp = ramp_tex
+
+	_shared_super_dash_material = mat
+	return _shared_super_dash_material
 
 
 ## 读取本地保存的玩家色相偏移（仅首次访问时加载）。
@@ -498,9 +741,66 @@ static func _hue_shift_ramp_material(template: ParticleProcessMaterial, hue_shif
 	return mat
 
 
-## 头部判定区撞到东西：若对方处于冲刺无敌则忽略；否则上报给 Main 算分并令其死亡。
+## 连续路径扫掠判定（Swept Capsule）：沿本物理帧船头轨迹 prev_head → curr_head
+## 检测是否扫过任何存活对手的身体圆，彻底消除高速 Dash / 迎面对冲 / 金色激光穿模。
+func _check_swept_player_contacts(prev_head_pos: Vector2, curr_head_pos: Vector2) -> void:
+	var container := get_parent()
+	if container == null:
+		return
+	var my_head_r := get_effective_head_radius()
+	for sibling in container.get_children():
+		if sibling == self or not (sibling is Player):
+			continue
+		var other := sibling as Player
+		if other.is_dead():
+			continue
+		var combined_r := my_head_r + other.get_body_hurt_radius()
+		var closest := Geometry2D.get_closest_point_to_segment(
+				other.global_position, prev_head_pos, curr_head_pos)
+		if closest.distance_squared_to(other.global_position) <= combined_r * combined_r:
+			_resolve_player_contact(other, closest)
+			if _is_dead:
+				return
+
+
+## 统一结算船头与另一名玩家的接触：
+## - 我方致命且对方非无敌 → 击杀；
+## - 否则（我方未达速未破防，或对方处于护盾/冲刺/重生无敌）→ 非致命弹反火花 + 法向轻推。
+func _resolve_player_contact(victim: Player, contact_pos: Vector2) -> void:
+	if _is_dead or victim == self or victim.is_dead():
+		return
+
+	var victim_invuln := victim.is_invulnerable()
+	if is_lethal() and not victim_invuln:
+		show_hit()
+		hit_landed.emit(player_id, victim)
+		victim.die()
+		return
+
+	var vid := victim.get_instance_id()
+	if _deflect_cooldowns.has(vid):
+		return
+	_deflect_cooldowns[vid] = DEFLECT_COOLDOWN
+
+	var away := global_position - victim.global_position
+	var normal := away.normalized() if away.length_squared() > 0.001 else -_last_facing
+	CombatFx.spawn_deflect(get_parent(), contact_pos, normal, victim_invuln)
+
+	# 非致命闷撞：将未破防的己方轻柔弹开（不干扰冲刺中的自身或冲刺中的对手）
+	if not _is_dashing:
+		velocity_component.velocity = velocity_component.velocity + normal * DEFLECT_IMPULSE_SPEED
+	if not victim._is_dashing:
+		victim.velocity_component.velocity = victim.velocity_component.velocity - normal * (DEFLECT_IMPULSE_SPEED * 0.35)
+
+
+## 头部判定区撞到东西（保留给静态靶 enemy.tscn，以及作为 Player 接触的兜底入口）。
 func _on_inspector_hit(victim: Node2D) -> void:
-	if _is_dead or victim == self or not is_lethal():
+	if _is_dead or victim == self:
+		return
+	if victim is Player:
+		_resolve_player_contact(victim as Player, head.global_position)
+		return
+	if not is_lethal():
 		return
 	if victim.has_method("is_invulnerable") and victim.is_invulnerable():
 		return

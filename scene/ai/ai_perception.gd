@@ -26,10 +26,10 @@ const FACING_MIN_SPEED: float = 1.0
 const THREAT_HALF_ANGLE: float = PI / 6.5
 ## 威胁判定的最大距离，单位 px。
 const THREAT_DISTANCE: float = 460.0
-## 对手速度达到它才算高速威胁：普通巡航上限 800，冲刺 1600（player.gd 常量）。
+## 对手速度达到它才算高速威胁：普通巡航上限 920，冲刺 1840（player.gd 常量）。
 ## 只盯高速有个副作用——对手慢速逼近时不报警，这是刻意的：
 ## 全都报警会让 AI 永远在后退。贴脸那条线兜住近身的情况。
-const THREAT_SPEED: float = 900.0
+const THREAT_SPEED: float = 1050.0
 ## 贴脸威胁距离：对手再慢，贴这么近且正对着我就是威胁，单位 px。
 const POINT_BLANK_DISTANCE: float = 150.0
 
