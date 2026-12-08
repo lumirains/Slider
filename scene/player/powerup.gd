@@ -15,7 +15,7 @@ const BURST_DURATION: float = 0.26
 
 const BUFF_DURATIONS := {
 	Type.SUPER_DASH: 6.0,
-	Type.SHIELD: 5.0,
+	Type.SHIELD: 4.0,
 	Type.OVERDRIVE: 6.0,
 }
 

@@ -16,8 +16,8 @@ script = ExtResource("1_g1cbd")
 
 [node name="VelocityComponent" parent="." instance=ExtResource("1_5rvxm")]
 unique_name_in_owner = true
-max_speed = 800
-acceleration = 1.0
+max_speed = 1100
+acceleration = 0.85
 
 [node name="Visual" type="Node2D" parent="."]
 
@@ -27,6 +27,7 @@ amount = 76
 lifetime = 0.5
 randomness = 1.0
 fixed_fps = 60
+visibility_rect = Rect2(-1600, -1600, 3200, 3200)
 
 [node name="Head" type="GPUParticles2D" parent="Visual"]
 unique_name_in_owner = true
@@ -35,6 +36,25 @@ amount = 40
 lifetime = 0.5
 randomness = 1.0
 fixed_fps = 60
+visibility_rect = Rect2(-1600, -1600, 3200, 3200)
+
+[node name="SupersonicFx" type="GPUParticles2D" parent="Visual/Head"]
+unique_name_in_owner = true
+emitting = false
+amount = 96
+lifetime = 0.48
+randomness = 0.35
+fixed_fps = 60
+visibility_rect = Rect2(-1600, -1600, 3200, 3200)
+
+[node name="SuperDashFx" type="GPUParticles2D" parent="Visual/Head"]
+unique_name_in_owner = true
+emitting = false
+amount = 220
+lifetime = 0.36
+randomness = 0.25
+fixed_fps = 60
+visibility_rect = Rect2(-1600, -1600, 3200, 3200)
 
 [node name="Hit" type="GPUParticles2D" parent="Visual/Head"]
 unique_name_in_owner = true
@@ -44,6 +64,7 @@ lifetime = 0.4
 one_shot = true
 explosiveness = 0.5
 fixed_fps = 60
+visibility_rect = Rect2(-1600, -1600, 3200, 3200)
 trail_sections = 2
 trail_section_subdivisions = 1
 

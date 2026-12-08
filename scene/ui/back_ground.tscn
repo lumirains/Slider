@@ -39,16 +39,16 @@ shader_parameter/Position_Max = 0.5
 shader_parameter/Alpha = 0.28
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ue7ib"]
-size = Vector2(1280, 16)
+size = Vector2(1680, 200)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ohnvw"]
-size = Vector2(1280, 16)
+size = Vector2(1680, 200)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_u32ox"]
-size = Vector2(16, 688)
+size = Vector2(200, 1088)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_o3mcn"]
-size = Vector2(16, 688)
+size = Vector2(200, 1088)
 
 [node name="BackGround" type="CanvasLayer"]
 
@@ -85,17 +85,17 @@ layout_mode = 2
 [node name="Border" type="StaticBody2D" parent="."]
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Border"]
-position = Vector2(640, 8)
+position = Vector2(640, -84)
 shape = SubResource("RectangleShape2D_ue7ib")
 
 [node name="CollisionShape2D2" type="CollisionShape2D" parent="Border"]
-position = Vector2(640, 712)
+position = Vector2(640, 804)
 shape = SubResource("RectangleShape2D_ohnvw")
 
 [node name="CollisionShape2D3" type="CollisionShape2D" parent="Border"]
-position = Vector2(1272, 360)
+position = Vector2(1364, 360)
 shape = SubResource("RectangleShape2D_u32ox")
 
 [node name="CollisionShape2D4" type="CollisionShape2D" parent="Border"]
-position = Vector2(8, 360)
+position = Vector2(-84, 360)
 shape = SubResource("RectangleShape2D_o3mcn")

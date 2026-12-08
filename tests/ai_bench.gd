@@ -88,6 +88,10 @@ var _engine_ready := false
 var _game_count_override := 0
 ## 覆盖的击杀数（--kills=N），0 = 用 KILLS_TO_WIN。
 var _kills_override := 0
+## 可选：将 P1 换为 RlBrain（--p1=rl --weights=res://scene/ai/weights/ppo_policy.json）。
+var _p1_brain_type := "rule"
+var _weights_path := RlBrain.DEFAULT_WEIGHTS_PATH
+var _p2_diff_name := "normal"
 
 
 func _process(_delta: float) -> bool:
@@ -147,6 +151,12 @@ func _start_next_game() -> void:
 	_main = main_instance
 	# 种子要在开局编排之前给：播种与注入都发生在 _on_mode_selected 里。
 	_main.match_seed = GAME_SEED + _game_index
+	if _p1_brain_type == "rl":
+		var w_path := _weights_path
+		_main.ai_brain_factories[1] = func() -> AiBrainBase:
+			return RlBrain.new(w_path)
+	if _p2_diff_name != "normal":
+		_main.ai_difficulty_overrides[2] = _make_difficulty(_p2_diff_name)
 	root.add_child(_main)
 	# _ready 已跑完：两名玩家带着默认人类输入在待机，ModeChoose 把树暂停了。
 
@@ -248,3 +258,25 @@ func _initialize() -> void:
 			var kills := int(argument.trim_prefix("--kills="))
 			if kills > 0:
 				_kills_override = kills
+		if argument.begins_with("--p1="):
+			_p1_brain_type = argument.trim_prefix("--p1=").to_lower()
+		if argument.begins_with("--weights="):
+			_weights_path = argument.trim_prefix("--weights=")
+		if argument.begins_with("--p2-diff="):
+			_p2_diff_name = argument.trim_prefix("--p2-diff=").to_lower()
+
+
+func _make_difficulty(diff_name: String) -> AiDifficulty:
+	match diff_name:
+		"easy":
+			return AiDifficulty.make_easy()
+		"hard":
+			return AiDifficulty.make_hard()
+		"rusher":
+			return AiDifficulty.make_rusher()
+		"counter":
+			return AiDifficulty.make_counter()
+		"skirmisher":
+			return AiDifficulty.make_skirmisher()
+		_:
+			return AiDifficulty.make_normal()

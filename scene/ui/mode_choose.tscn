@@ -80,14 +80,6 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_constants/separation = 18
 
-[node name="AIOpponent" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 4
-theme = ExtResource("4_qdu8q")
-theme_override_font_sizes/font_size = 44
-text = "Human vs AI (1v1)"
-
 [node name="HumanBrawl" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -131,6 +123,14 @@ layout_mode = 2
 theme = ExtResource("4_qdu8q")
 theme_override_font_sizes/font_size = 36
 text = " + "
+
+[node name="BrainToggle" type="Button" parent="BackGround/MarginContainer/VBoxContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+theme = ExtResource("4_qdu8q")
+theme_override_font_sizes/font_size = 32
+text = "AI Brain: Rule AI"
 
 [node name="Start" type="Button" parent="BackGround/MarginContainer/VBoxContainer"]
 unique_name_in_owner = true

@@ -17,21 +17,23 @@ const MIN_BRAWL_COUNT: int = 2
 const MAX_BRAWL_COUNT: int = 8
 const DEFAULT_BRAWL_COUNT: int = 4
 
-## 按下开始时发出。opponent 为模式枚举，brawl_count 为混战总参战人数（2~8）。
-signal mode_selected(opponent: int, brawl_count: int)
+## 按下开始时发出。opponent 为模式枚举，brawl_count 为混战总参战人数（2~8），
+## use_rl_brain 控制所有 AI 使用强化学习大脑（RlBrain）还是规则大脑（RuleBrain）。
+signal mode_selected(opponent: int, brawl_count: int, use_rl_brain: bool)
 
 @onready var information: Label = %Information
-@onready var ai_opponent: Button = %AIOpponent
 @onready var human_brawl: Button = %HumanBrawl
 @onready var ai_brawl: Button = %AIBrawl
 @onready var count_minus: Button = %CountMinus
 @onready var count_label: Label = %CountLabel
 @onready var count_plus: Button = %CountPlus
+@onready var brain_toggle: Button = %BrainToggle
 @onready var start: Button = %Start
 
 ## 默认 4 人混战看海。
 var _selected_opponent: int = Opponent.AI_BRAWL
 var _brawl_count: int = DEFAULT_BRAWL_COUNT
+var _use_rl_brain: bool = false
 var _is_starting: bool = false
 
 
@@ -40,11 +42,11 @@ func _ready() -> void:
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
-	ai_opponent.pressed.connect(_on_ai_opponent_pressed)
 	human_brawl.pressed.connect(_on_human_brawl_pressed)
 	ai_brawl.pressed.connect(_on_ai_brawl_pressed)
 	count_minus.pressed.connect(_on_count_minus_pressed)
 	count_plus.pressed.connect(_on_count_plus_pressed)
+	brain_toggle.pressed.connect(_on_brain_toggle_pressed)
 	start.pressed.connect(_on_start_pressed)
 	_refresh_labels()
 
@@ -57,11 +59,6 @@ func _input(event: InputEvent) -> void:
 		get_tree().root.set_input_as_handled()
 		get_tree().paused = false
 		SceneLoader.change_to("res://scene/ui/main_menu.tscn")
-
-
-func _on_ai_opponent_pressed() -> void:
-	_selected_opponent = Opponent.AI
-	_refresh_labels()
 
 
 func _on_human_brawl_pressed() -> void:
@@ -84,17 +81,25 @@ func _on_count_plus_pressed() -> void:
 	_refresh_labels()
 
 
+func _on_brain_toggle_pressed() -> void:
+	_use_rl_brain = not _use_rl_brain
+	_refresh_labels()
+
+
 func _refresh_labels() -> void:
-	count_label.text = "Brawl Ships: %d" % _brawl_count
+	var brain_label := "RL AI (PPO)" if _use_rl_brain else "Rule AI"
+	count_label.text = "Total Ships: %d" % _brawl_count
 	ai_brawl.text = "AI Brawl (%d)" % _brawl_count
-	human_brawl.text = "Human vs %d AI" % (_brawl_count - 1)
+	human_brawl.text = "Human vs 1 AI (1v1)" if _brawl_count == 2 else "Human vs %d AI" % (_brawl_count - 1)
+	brain_toggle.text = "AI Brain: %s" % brain_label
 	match _selected_opponent:
-		Opponent.AI:
-			information.text = "Human vs AI (1v1)"
 		Opponent.HUMAN_BRAWL:
-			information.text = "Human vs %d AI Brawl" % (_brawl_count - 1)
+			if _brawl_count == 2:
+				information.text = "Human vs AI (1v1) · %s" % brain_label
+			else:
+				information.text = "Human vs %d AI Brawl · %s" % [_brawl_count - 1, brain_label]
 		Opponent.AI_BRAWL:
-			information.text = "AI Brawl (%d)" % _brawl_count
+			information.text = "AI Brawl (%d) · %s" % [_brawl_count, brain_label]
 
 
 func _on_start_pressed() -> void:
@@ -102,8 +107,9 @@ func _on_start_pressed() -> void:
 		return
 	_is_starting = true
 
-	# 先通知 Main 开始（它会挂上计时与 AI 输入源），再盖一层遮罩把自己撤掉。
-	mode_selected.emit(_selected_opponent, _brawl_count)
+	# 总人数为 2 且选 Human vs AI 时，走原汁原味的 1v1（Opponent.AI）计分与演出。
+	var effective_opponent := Opponent.AI if (_selected_opponent == Opponent.HUMAN_BRAWL and _brawl_count == 2) else _selected_opponent
+	mode_selected.emit(effective_opponent, _brawl_count, _use_rl_brain)
 
 	if not await SceneLoader.cover():
 		_is_starting = false

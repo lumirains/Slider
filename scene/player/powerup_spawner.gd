@@ -4,15 +4,23 @@ extends Node2D
 
 const POWERUP_SCENE := preload("res://scene/player/powerup.tscn")
 
-const INITIAL_DELAY: float = 4.0
-const SPAWN_INTERVAL: float = 6.5
-const MAX_ACTIVE_POWERUPS: int = 2
+const INITIAL_DELAY: float = 2.5
+const SPAWN_INTERVAL: float = 3.8
+const MAX_ACTIVE_POWERUPS: int = 4
 const SPAWN_MARGIN: float = 110.0
 
+## 加权增益池（10 份）：金球 SUPER_DASH 40%、粉球 OVERDRIVE 40%、青球 SHIELD 20%。
 const BUFF_POOL: Array[int] = [
 	Powerup.Type.SUPER_DASH,
-	Powerup.Type.SHIELD,
+	Powerup.Type.SUPER_DASH,
+	Powerup.Type.SUPER_DASH,
+	Powerup.Type.SUPER_DASH,
 	Powerup.Type.OVERDRIVE,
+	Powerup.Type.OVERDRIVE,
+	Powerup.Type.OVERDRIVE,
+	Powerup.Type.OVERDRIVE,
+	Powerup.Type.SHIELD,
+	Powerup.Type.SHIELD,
 ]
 
 var arena: Rect2 = Rect2()

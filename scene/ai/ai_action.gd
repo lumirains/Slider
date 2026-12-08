@@ -20,6 +20,8 @@ var wants_dash: bool = false
 var use_steering: bool = true
 ## 启用飞控层时是否叠加微弱向心牵引（冲刺锁头拍可置 false 以保证精确对准）。
 var apply_center_pull: bool = true
+## 飞控层惯性抵消系数覆盖（< 0 使用 AiFlightController 默认 0.72；RL 可设更低值保留高速弧线动量）。
+var velocity_cancel_scale: float = -1.0
 
 ## —— 以下为可选调试字段，仅供 F3 可视化（AiDebugOverlay）使用 ——
 

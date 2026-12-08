@@ -19,13 +19,15 @@ const CENTER_PULL_STRENGTH: float = 0.22
 
 ## 将大脑输出的期望朝向（单位向量或 Vector2.ZERO）翻译成供 VelocityComponent 消费的推力方向。
 func compute_thrust(snap: AiSnapshot, desired_dir: Vector2, arena: Rect2,
-		apply_center_pull: bool = true) -> Vector2:
+		apply_center_pull: bool = true,
+		cancel_scale: float = STEER_VELOCITY_CANCEL) -> Vector2:
 	if desired_dir.length_squared() < 0.0001:
 		return Vector2.ZERO
 
 	var unit_dir := desired_dir.normalized()
 	var desired_vel := unit_dir * snap.self_max_speed
-	var steer := desired_vel - snap.self_velocity * STEER_VELOCITY_CANCEL
+	var eff_cancel := cancel_scale if cancel_scale >= 0.0 else STEER_VELOCITY_CANCEL
+	var steer := desired_vel - snap.self_velocity * eff_cancel
 	var thrust := steer.normalized() if steer.length() >= 1.0 else unit_dir
 
 	if apply_center_pull and arena.size != Vector2.ZERO:

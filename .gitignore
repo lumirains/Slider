@@ -10,6 +10,10 @@ export/
 # 对局决策日志（AI 状态切换回放用，运行时生成，不进提交）
 logs/
 
+# Python RL 训练缓存与大体积检查点（导出到 scene/ai/weights/ 的轻量 JSON 可按需提交）
+rl/checkpoints/
+rl/__pycache__/
+
 # 系统文件
 .DS_Store
 Thumbs.db

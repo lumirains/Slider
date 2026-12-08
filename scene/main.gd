@@ -79,6 +79,8 @@ var player_2_instance: Player
 var _opponent: int = Opponent.HUMAN
 ## 当前混战模式总参战人数（由 ModeChoose 传入，默认 4）。
 var _brawl_player_count: int = DEFAULT_BRAWL_PLAYER_COUNT
+## 本局所有 AI 是否使用强化学习大脑（由 ModeChoose 的 BrainToggle 开关决定）。
+var _use_rl_brain: bool = false
 
 ## 本局共用随机源：AI 的瞄准误差/绕圈起手从这里取数。
 ## 开局按 match_seed 播种后，注入给每个 AI 输入源（见 _on_mode_selected）。
@@ -86,6 +88,11 @@ var match_rng := RandomNumberGenerator.new()
 ## 本局随机种子。负数 = 开局时随机化（正常对局）；>= 0 = 固定种子（复现用），
 ## 由自动对战 runner 在开局前设置。播种后的实际值会写进决策日志文件头。
 var match_seed: int = -1
+
+## 可选的大脑工厂覆盖（player_id -> Callable 返回 AiBrainBase），供 ai_bench / RL 对照实验注入。
+var ai_brain_factories: Dictionary = {}
+## 可选的难度参数覆盖（player_id -> AiDifficulty），供 ai_bench 测试不同难度对手。
+var ai_difficulty_overrides: Dictionary = {}
 
 ## 本局的 AI 决策日志，开局创建，双方 AI 输入源共用一份文件；
 ## 随本节点释放，FileAccess 释放时关闭落盘。
@@ -135,9 +142,11 @@ func _process(_delta: float) -> void:
 
 
 ## 由 ModeChoose 在按下开始时调用。
-func _on_mode_selected(opponent: int, brawl_count: int = DEFAULT_BRAWL_PLAYER_COUNT) -> void:
+func _on_mode_selected(opponent: int, brawl_count: int = DEFAULT_BRAWL_PLAYER_COUNT,
+		use_rl_brain: bool = false) -> void:
 	_opponent = opponent
 	_brawl_player_count = clampi(brawl_count, MIN_BRAWL_PLAYER_COUNT, MAX_BRAWL_PLAYER_COUNT)
+	_use_rl_brain = use_rl_brain
 
 	# 先播种再建输入源：双方 AI 共用这一个随机源，同 seed 必同结果。
 	# seed >= 0 是 runner 给的固定种子；负数随机化，实际种子照样记进日志头，
@@ -196,7 +205,8 @@ func _has_human_player() -> bool:
 
 
 ## 创建一个玩家并接上它的信号。复活时传入预计算的出生点，与 RespawnMarker 精确重合。
-func add_player(player_id: int, forced_spawn_pos: Variant = null) -> void:
+func add_player(player_id: int, forced_spawn_pos: Variant = null,
+		grant_respawn_invuln: bool = false) -> void:
 	var instance: Player = player_scene.instantiate()
 	instance.player_id = player_id
 	instance.global_position = forced_spawn_pos if forced_spawn_pos is Vector2 else _spawn_position(player_id)
@@ -209,8 +219,11 @@ func add_player(player_id: int, forced_spawn_pos: Variant = null) -> void:
 
 	instance.player_die.connect(_on_player_die)
 	instance.hit_landed.connect(_on_player_hit)
+	instance.super_dash_event.connect(_on_player_super_dash_event)
 
 	players.add_child(instance)
+	if grant_respawn_invuln:
+		instance.grant_respawn_invulnerability()
 
 	if player_id == 1:
 		player_1_instance = instance
@@ -244,7 +257,15 @@ func _make_input_source(player_id: int) -> InputSource:
 	ai_input.arena = _arena_rect()
 	ai_input.rng = match_rng
 	ai_input.decision_log = decision_log
-	if _is_brawl_mode():
+	if ai_brain_factories.has(player_id):
+		var factory: Variant = ai_brain_factories[player_id]
+		if factory is Callable and (factory as Callable).is_valid():
+			ai_input.brain = (factory as Callable).call()
+	elif _use_rl_brain:
+		ai_input.brain = RlBrain.new(RlBrain.DEFAULT_WEIGHTS_PATH)
+	if ai_difficulty_overrides.has(player_id) and ai_difficulty_overrides[player_id] is AiDifficulty:
+		ai_input.difficulty = ai_difficulty_overrides[player_id]
+	elif _is_brawl_mode():
 		ai_input.difficulty = AiDifficulty.make_brawl_persona(player_id)
 	return ai_input
 
@@ -321,6 +342,13 @@ func exit() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	SceneLoader.change_to("res://scene/ui/main_menu.tscn")
+
+
+func _on_player_super_dash_event(event_type: String, _at: Vector2) -> void:
+	if event_type == "start":
+		shake_camera(9.5, 0.14, false)
+	elif event_type == "wall_hit":
+		shake_camera(15.0, 0.18, false)
 
 
 ## 玩家撞到东西：
@@ -424,7 +452,7 @@ func _on_player_die(player_id: int, player_position: Vector2) -> void:
 		_spawn_respawn_marker(player_id, next_spawn, BRAWL_RESPAWN_DELAY, false)
 		await get_tree().create_timer(BRAWL_RESPAWN_DELAY, false, true).timeout
 		if is_instance_valid(self):
-			add_player(player_id, next_spawn)
+			add_player(player_id, next_spawn, true)
 		return
 
 	if is_human_victim:
@@ -466,7 +494,7 @@ func _on_player_die(player_id: int, player_position: Vector2) -> void:
 		respawn_time_information.visible = false
 
 	if is_instance_valid(self):
-		add_player(player_id, next_spawn)
+		add_player(player_id, next_spawn, true)
 
 
 ## 纯净模式的正计时：每秒累加，同步刷新底部装饰计时胶囊。

@@ -19,12 +19,14 @@
 
 ## 🎮 核心玩法与特色
 
-- **纯鼠标极简街机操控**：鼠标移动牵引飞船，**左键 / 右键**触发带**短暂无敌帧**的高速冲刺（`2.0s` 冷却），搭配旋转四芒星自定义光标、冷却充能环与就绪回弹动效。
-- **三种单人 / 观战模式（支持 2–8 船混战）**：
-  - **Human vs AI（1v1）**：与状态机 AI 正面对决。
-  - **Human vs N AI**：自定义参战人数的多人混战。
-  - **AI Brawl**：全 AI 霓虹混战看海模式。
-- **多增益叠加系统**：拾取场地增益球可同时叠加 **Super Dash（超频冲刺·金）**、**Shield（护盾无敌·青）** 与 **Overdrive（暴走超频·粉）**——船身显示多层同心倒计时光环，底部拔河进度条同步融合多重 Shader 特效与火花喷发。
+- **纯鼠标极简街机操控 + 高速狗斗机制**：鼠标移动牵引飞船（极速 `1100 px/s`），达到 **`360 px/s`** 以上点燃纯白破风流光进入**致命态**，低速碰撞触发冷白冲击波与火花弹反；**左键 / 右键**触发带**提速期无敌 + 收尾过热破绽**的高速冲刺（`2.0s` 冷却），配连续路径扫掠判定彻底杜绝高速穿模。
+- **双引擎 AI 自由切换（支持 2–8 船混战）**：
+  - 模式选择面板提供 **Rule AI（规则状态机）** 与 **RL AI (PPO)（零依赖纯 GDScript 神经网络推理）** 一键切换；
+  - 支持 **Human vs 1~7 AI**（人数调至 2 即为 1v1）与 **AI Brawl (2–8)** 全 AI 霓虹混战观战模式。
+- **多增益叠加系统（可同时生效）**：
+  - **Super Dash（超频冲刺·金）**：无限时一次性蓄能，发射 `3.0x` 极速、`2.4x` 宽幅金色粒子激光横穿全场；冲刺期内击杀触发**一闪连斩重置**（最多重置 3 次），空冲则消耗充能并触发过热破绽。
+  - **Overdrive（暴走超频·粉）**：提速与高转向加速度，并**无视最低击杀速度阈值**，全程常亮致命态。
+  - **Shield（护盾无敌·青）**：免疫撞击伤害，受击触发电青弹反火花（复活时亦附带 `1.5s` 重生无敌保护防蹲守）。
 - **纯粒子与 Shader 视觉**：飞船、命中爆裂、增益球、CRT 扫描线与死亡故障反馈、复活信标、底部能量拔河条全部由代码、粒子与 Shader 驱动，无任何手绘贴图。
 - **实时选色与黄金角配色**：在 Option 菜单的动态演练面板中可自由切换 8 种玩家霓虹配色并实时预览；所有 AI 在玩家色相基础上按黄金比例角（`0.618`）自动错开，永不撞色。
 - **多端畅玩**：提供经自定义纯 2D 模板瘦身的 **Windows 单文件 EXE** 与 **WebGL 2 浏览器版**（同步发布于 [itch.io](https://lumirains.itch.io/slider)）。
@@ -52,6 +54,7 @@
 - **无头自动化校验**：
   ```bash
   godot --headless --path . --script res://tests/script_check.gd
+  godot --headless --path . --script res://tests/combat_rules_check.gd
   godot --headless --path . --script res://tests/ai_smoke.gd
   godot --headless --path . --script res://tests/music_check.gd
   godot --headless --path . --script res://tests/ai_bench.gd -- --games=5
@@ -67,5 +70,5 @@
 2. `scene/main.tscn` + `main.gd` — 对局编排：生成玩家与 AI、管理比分、增益球、复活信标与镜头反馈。
 3. `scene/player/player.tscn` + `player.gd` — 飞船实体：物理帧位移、冲刺无敌、多层增益、宽容判定与黄金角粒子配色。
 4. `scene/player/velocity_component.gd` & `inspector.gd` — 零重力惯性运动与船头命中上报。
-5. `scene/ai/` — 解耦的 AI 架构（`ai_perception.gd` → `ai_snapshot.gd` → `ai_brain_base.gd` / `rule_brain.gd` → `ai_flight_controller.gd`），已为后续 RL 训练预留接口。
+5. `scene/ai/` — 解耦的 AI 架构（`ai_perception.gd` → `ai_snapshot.gd` → `ai_brain_base.gd` / `rule_brain.gd` / `rl_brain.gd` → `ai_flight_controller.gd`），含零依赖纯 GDScript PPO 推理（权重见 `scene/ai/weights/ppo_policy.json`，训练与踩坑笔记见 [docs/RL_TRAINING_GUIDE.md](docs/RL_TRAINING_GUIDE.md)）。
 6. `scene/ui/` & `assets/shader/` — 底部拔河 HUD（`hud_buff_bar.gdshader`）、CRT 后处理（`crt_moniter.gdshader`）与 Option 动态演练面板（`controls_guide.gd`）。

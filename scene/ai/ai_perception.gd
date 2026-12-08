@@ -26,10 +26,10 @@ const FACING_MIN_SPEED: float = 1.0
 const THREAT_HALF_ANGLE: float = PI / 6.5
 ## 威胁判定的最大距离，单位 px。
 const THREAT_DISTANCE: float = 460.0
-## 对手速度达到它才算高速威胁：普通巡航上限 800，冲刺 1600（player.gd 常量）。
+## 对手速度达到它才算高速威胁：普通巡航上限 1100，冲刺 2200（player.gd 常量）。
 ## 只盯高速有个副作用——对手慢速逼近时不报警，这是刻意的：
 ## 全都报警会让 AI 永远在后退。贴脸那条线兜住近身的情况。
-const THREAT_SPEED: float = 900.0
+const THREAT_SPEED: float = 1250.0
 ## 贴脸威胁距离：对手再慢，贴这么近且正对着我就是威胁，单位 px。
 const POINT_BLANK_DISTANCE: float = 150.0
 
@@ -60,6 +60,8 @@ func build_snapshot(now: float) -> AiSnapshot:
 	snap.self_is_dead = _owner.is_dead()
 	snap.self_dash_cooldown = _owner.get_dash_cooldown_left()
 	snap.self_is_lethal = _owner.is_lethal()
+	snap.self_is_invulnerable = _owner.is_invulnerable()
+	snap.self_has_super_dash = _owner.has_buff(Powerup.Type.SUPER_DASH)
 	snap.self_facing = _owner.get_facing()
 
 	var opponent := _find_opponent()
@@ -97,6 +99,8 @@ func _observe_opponent(opponent: Player, snap: AiSnapshot) -> void:
 	snap.opponent_facing = _last_opponent_facing
 	snap.opponent_dash_cooldown = opponent.get_dash_cooldown_left() if seen else 0.0
 	snap.opponent_is_lethal = opponent.is_lethal() if seen else false
+	snap.opponent_is_invulnerable = opponent.is_invulnerable() if seen else false
+	snap.opponent_has_super_dash = opponent.has_buff(Powerup.Type.SUPER_DASH) if seen else false
 
 	# 只有对手当前致命，或者冲刺就绪随时可瞬间致命，才触发紧急冲刺路径闪避。
 	var opponent_can_threaten := seen and (snap.opponent_is_lethal or snap.opponent_dash_cooldown <= 0.0)
@@ -112,6 +116,10 @@ func _observe_absent_opponent(snap: AiSnapshot) -> void:
 	snap.opponent_position = _last_opponent_position
 	snap.opponent_velocity = Vector2.ZERO
 	snap.opponent_facing = _last_opponent_facing
+	snap.opponent_dash_cooldown = 0.0
+	snap.opponent_is_lethal = false
+	snap.opponent_is_invulnerable = false
+	snap.opponent_has_super_dash = false
 
 
 ## 多目标选择（同时兼容 1v1 与多 AI 混战）：

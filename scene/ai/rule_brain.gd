@@ -260,8 +260,9 @@ func _reconsider_hunt(snap: AiSnapshot) -> void:
 		_transition_to(State.APPROACH)
 
 
-## 局势劣势评估：我在冲刺冷却（无击杀能力且机动大幅变慢），而对手冲刺就绪或正在冲刺，
-## 距离偏近时必须主动拉距拖过冷却期。
+## 局势劣势评估：
+## 1. 我在冲刺冷却而对手有击杀威胁，距离偏近时主动拉距拖过冷却期；
+## 2. 我方刚急停/被弹开未达致命速度且冲刺也在冷却，而对手正处于致命态且贴身，拉出空间提速。
 func _should_disengage(snap: AiSnapshot) -> bool:
 	if not snap.opponent_is_alive or not snap.opponent_seen:
 		return false
@@ -270,6 +271,9 @@ func _should_disengage(snap: AiSnapshot) -> bool:
 	var opponent_has_kill_threat := snap.opponent_is_lethal or snap.opponent_dash_cooldown <= 0.0
 	if snap.self_dash_cooldown > 0.15 and opponent_has_kill_threat \
 			and dist < COOLDOWN_DISENGAGE_RANGE:
+		return true
+	if not snap.self_is_lethal and snap.self_dash_cooldown > 0.0 \
+			and snap.opponent_is_lethal and dist < 260.0:
 		return true
 
 	return false
