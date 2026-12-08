@@ -1,6 +1,6 @@
 # AGENTS.md — Slider 项目交接与开发约定
 
-> 面向新开会话的 Agent 快速上手手册。用户的个人编码偏好、能力边界与协作方式见上级目录 `D:\Projects\GodotProjects\TASTE.md`。
+> 面向新开会话的 Agent 快速上手手册。用户的个人编码偏好、能力边界与协作方式见上级目录 `D:\Projects\GodotProjects\WORKING_WITH_ME.md`。
 
 ## 1. 项目概览与硬约束
 - **项目**：`Slider` — Godot **4.7.2**（纯 GDScript，`1280×720`）2D 零重力飞船撞击街机游戏，纯鼠标操控，支持 `Human vs AI (1v1)`、`Human vs N AI`、`AI Brawl (2–8)`。
