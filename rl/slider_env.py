@@ -50,7 +50,7 @@ class SliderEnv(gym.Env):
         self.port = port if port > 0 else _find_free_port()
 
         self.observation_space = spaces.Box(
-            low=-3.0, high=3.0, shape=(20,), dtype=np.float32
+            low=-4.0, high=4.0, shape=(24,), dtype=np.float32
         )
         self.action_space = spaces.Discrete(18)
 

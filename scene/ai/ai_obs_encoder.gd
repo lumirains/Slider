@@ -10,13 +10,13 @@
 class_name AiObsEncoder
 extends RefCounted
 
-const OBS_DIM: int = 20
+const OBS_DIM: int = 24
 const ACTION_COUNT: int = 18
 
 const DIST_NORM: float = 800.0
-const SPEED_NORM: float = 800.0
+const SPEED_NORM: float = 1100.0
 
-## 8 个相对 to_opp 的朝向角（索引 8 表示零向量刹停）。
+## 8 个相对 to_opp 的朝向角（索引 8 表示顺当前速度方向全速直线滑行，鼓励高速狗斗）。
 const RELATIVE_ANGLES: Array[float] = [
 	0.0,
 	deg_to_rad(30.0),
@@ -51,10 +51,10 @@ static func encode(snap: AiSnapshot, arena: Rect2) -> PackedFloat32Array:
 	var right := Vector2(-fwd.y, fwd.x)
 
 	obs[0] = clampf(dist / DIST_NORM, 0.0, 1.0)
-	obs[1] = clampf(snap.self_velocity.dot(fwd) / SPEED_NORM, -2.5, 2.5)
-	obs[2] = clampf(snap.self_velocity.dot(right) / SPEED_NORM, -2.5, 2.5)
-	obs[3] = clampf(snap.opponent_velocity.dot(fwd) / SPEED_NORM, -2.5, 2.5)
-	obs[4] = clampf(snap.opponent_velocity.dot(right) / SPEED_NORM, -2.5, 2.5)
+	obs[1] = clampf(snap.self_velocity.dot(fwd) / SPEED_NORM, -3.5, 3.5)
+	obs[2] = clampf(snap.self_velocity.dot(right) / SPEED_NORM, -3.5, 3.5)
+	obs[3] = clampf(snap.opponent_velocity.dot(fwd) / SPEED_NORM, -3.5, 3.5)
+	obs[4] = clampf(snap.opponent_velocity.dot(right) / SPEED_NORM, -3.5, 3.5)
 
 	var self_face := snap.self_facing.normalized() if snap.self_facing.length_squared() > 0.001 else Vector2.UP
 	var opp_face := snap.opponent_facing.normalized() if snap.opponent_facing.length_squared() > 0.001 else Vector2.UP
@@ -89,6 +89,11 @@ static func encode(snap: AiSnapshot, arena: Rect2) -> PackedFloat32Array:
 		obs[18] = 0.0
 		obs[19] = 0.0
 
+	obs[20] = 1.0 if snap.self_is_lethal else 0.0
+	obs[21] = 1.0 if snap.opponent_is_lethal else 0.0
+	obs[22] = 1.0 if snap.self_has_super_dash else 0.0
+	obs[23] = 1.0 if snap.opponent_has_super_dash else 0.0
+
 	return obs
 
 
@@ -100,12 +105,18 @@ static func decode_action(action_id: int, snap: AiSnapshot, use_steering: bool =
 
 	var action := AiAction.new()
 	if dir_idx == 8:
-		action.move_direction = Vector2.ZERO
+		# 索引 8：顺当前速度方向全速巡航/直线掠袭（静止时朝对手方向起步），移除原地刹停诱因
+		if snap.self_velocity.length_squared() > 16.0:
+			action.move_direction = snap.self_velocity.normalized()
+		else:
+			action.move_direction = forward_axis(snap)
 	else:
 		action.move_direction = forward_axis(snap).rotated(RELATIVE_ANGLES[dir_idx])
 	action.wants_dash = wants_dash
 	action.use_steering = use_steering
 	action.apply_center_pull = not wants_dash
+	# 低惯性抵消（0.20）：保留轻柔纠偏同时避免离散动作切换触发高频反向刹车，维持 550~850px/s 高速弧线
+	action.velocity_cancel_scale = 0.20
 	action.state_label = "RL_DASH" if wants_dash else "RL"
 	action.has_debug_points = false
 	return action

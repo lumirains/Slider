@@ -112,20 +112,89 @@ func decide(snap: AiSnapshot, _dt: float) -> AiAction:
 	if _layers.is_empty():
 		return AiAction.new()
 
+	# 补齐一血制 RL 训练未覆盖的真空期（对手死亡等待复活）与安全顺路/冷却期近球争夺，
+	# 真正短兵相接、闪避、高速狗斗与激光狙击仍 100% 由神经网络自主决策。
+	if _should_seek_powerup(snap):
+		return _build_powerup_action(snap)
+
 	var obs := AiObsEncoder.encode(snap, arena)
 	if not use_powerups and obs.size() >= 20:
 		obs[17] = 0.0
 		obs[18] = 0.0
 		obs[19] = 0.0
+	if obs.size() != _obs_dim:
+		obs.resize(_obs_dim)
 	var logits := _forward(obs)
 	var best_action := _argmax(logits)
 	var action := AiObsEncoder.decode_action(best_action, snap, use_steering)
+
+	# 一次性超级激光防误触保险栓：不替网络开炮，仅在网络想按 Dash 但船头并未对准对手时
+	# 拦截盲放，避免把唯一一次金球激光白白浪费在空地上；普通 Dash 100% 交由网络自由发挥。
+	if action.wants_dash and snap.self_has_super_dash and not _is_super_dash_lined_up(snap):
+		action.wants_dash = false
+		action.apply_center_pull = true
+		action.state_label = "RL"
 
 	if action.state_label != _last_label:
 		if not _last_label.is_empty():
 			state_changed.emit(_last_label, action.state_label, snap.time)
 		_last_label = action.state_label
 
+	return action
+
+
+func _is_super_dash_lined_up(snap: AiSnapshot) -> bool:
+	if not snap.opponent_is_alive or not snap.opponent_seen or snap.opponent_is_invulnerable:
+		return false
+	var to_opp := snap.opponent_position - snap.self_position
+	var dist := to_opp.length()
+	if dist < 1.0 or dist > 820.0:
+		return false
+	var lead_t := minf(dist / maxf(snap.self_max_speed * Player.SUPER_DASH_BOOST_SCALE, 1.0), 0.25)
+	var aim_vec := (snap.opponent_position + snap.opponent_velocity * lead_t) - snap.self_position
+	var facing := snap.self_facing.normalized() if snap.self_facing.length_squared() > 0.001 else Vector2.UP
+	# 只要对准当前位置或提前预测位置任一在 24° 锥角内即允许击发
+	return absf(facing.angle_to(to_opp)) <= deg_to_rad(24.0) \
+			or absf(facing.angle_to(aim_vec)) <= deg_to_rad(24.0)
+
+
+func _should_seek_powerup(snap: AiSnapshot) -> bool:
+	if not use_powerups or not snap.has_powerup or snap.self_is_dead:
+		return false
+	# 1. 对手死亡等待复活真空期（训练期一血制未覆盖该状态）：立刻全速扫场吃球
+	if not snap.opponent_is_alive:
+		return true
+	# 处于对手冲刺威胁线或极近身肉搏时，始终交由神经网络全力应对
+	if snap.in_opponent_dash_path:
+		return false
+	var opp_dist := snap.opponent_distance()
+	if opp_dist < 240.0:
+		return false
+	# 2. 极近顺路球，或冲刺冷却期附近有更靠近我方的增益球 -> 果断顺手抢下
+	if snap.powerup_distance <= 240.0 and snap.powerup_distance < opp_dist:
+		return true
+	if snap.self_dash_cooldown > 0.3 and snap.powerup_distance <= 380.0 \
+			and snap.powerup_distance < opp_dist * 0.85:
+		return true
+	return false
+
+
+func _build_powerup_action(snap: AiSnapshot) -> AiAction:
+	var action := AiAction.new()
+	var to_orb := snap.powerup_position - snap.self_position
+	action.move_direction = to_orb.normalized() if to_orb.length_squared() > 1.0 else Vector2.ZERO
+	action.wants_dash = false
+	action.use_steering = true
+	action.apply_center_pull = false
+	action.velocity_cancel_scale = 0.35
+	action.state_label = "RL_ORB"
+	action.has_debug_points = true
+	action.target_point = snap.powerup_position
+	action.contact_point = snap.powerup_position
+	if action.state_label != _last_label:
+		if not _last_label.is_empty():
+			state_changed.emit(_last_label, action.state_label, snap.time)
+		_last_label = action.state_label
 	return action
 
 

@@ -52,9 +52,13 @@ var _physics_steps_left: int = 0
 var _episode_steps: int = 0
 var _sim_time: float = 0.0
 var _prev_dist: float = 0.0
+var _prev_orb_dist: float = INF
 var _last_action_id: int = 0
 var _rl_was_dashing: bool = false
 var _rl_prev_buff_mask: int = 0
+var _rl_pickups: int = 0
+var _rl_super_dashes: int = 0
+var _rl_super_dash_kills: int = 0
 var _rl_killed_opp: bool = false
 var _opp_killed_rl: bool = false
 
@@ -112,12 +116,12 @@ func _build_static_world() -> void:
 	border.collision_mask = 0
 	_world.add_child(border)
 
-	# 与 scene/ui/back_ground.tscn 完全一致的 1280x720 四面墙碰撞箱
+	# 与 scene/ui/back_ground.tscn 完全一致的 1280x720 四面墙碰撞箱（200px 加厚防高速激光穿墙）
 	var walls := [
-		[Vector2(640.0, 8.0), Vector2(1280.0, 16.0)],
-		[Vector2(640.0, 712.0), Vector2(1280.0, 16.0)],
-		[Vector2(1272.0, 360.0), Vector2(16.0, 688.0)],
-		[Vector2(8.0, 360.0), Vector2(16.0, 688.0)],
+		[Vector2(640.0, -84.0), Vector2(1680.0, 200.0)],
+		[Vector2(640.0, 804.0), Vector2(1680.0, 200.0)],
+		[Vector2(1364.0, 360.0), Vector2(200.0, 1088.0)],
+		[Vector2(-84.0, 360.0), Vector2(200.0, 1088.0)],
 	]
 	for w in walls:
 		var cs := CollisionShape2D.new()
@@ -225,6 +229,7 @@ func _handle_command(req: Dictionary) -> void:
 		var live_snap := _record_snapshot()
 		var obs_snap := _delayed_snapshot()
 		_prev_dist = live_snap.opponent_distance()
+		_prev_orb_dist = live_snap.powerup_distance if live_snap.has_powerup else INF
 		_send_json({
 			"obs": _obs_to_array(AiObsEncoder.encode(obs_snap, _arena_rect())),
 			"reward": 0.0,
@@ -253,8 +258,9 @@ func _begin_step(action_id: int) -> void:
 	var thrust := action.move_direction
 	if action.use_steering:
 		thrust = _flight_controller.compute_thrust(
-				delayed_snap, action.move_direction, _arena_rect(), action.apply_center_pull)
-	_rl_was_dashing = _rl_player.is_invulnerable()
+				delayed_snap, action.move_direction, _arena_rect(),
+				action.apply_center_pull, action.velocity_cancel_scale)
+	_rl_was_dashing = _rl_player.is_dashing_boost()
 	_rl_prev_buff_mask = _rl_player.get_buff_mask()
 	_rl_input.set_command(thrust, action.wants_dash)
 
@@ -272,32 +278,59 @@ func _finish_step() -> void:
 	var terminated := _rl_killed_opp or _opp_killed_rl
 	var truncated := (not terminated) and (_episode_steps >= _max_steps)
 
-	var reward := -0.005
+	var reward := -0.008
+	var self_speed := live_snap.self_velocity.length()
+	var started_dash := (not _rl_was_dashing) and is_instance_valid(_rl_player) and _rl_player.is_dashing_boost()
+	var started_super_dash := started_dash and _rl_player.is_super_dashing()
+	if started_super_dash:
+		_rl_super_dashes += 1
+
 	if _rl_killed_opp:
 		reward += 10.0
+		# 高速/动量击杀风格奖励 + 金球一闪激光斩杀重奖（+3.0，与空放 -2.8 形成鲜明奖惩对比）
+		if self_speed >= 560.0:
+			reward += 1.5
+		if is_instance_valid(_rl_player) and _rl_player.is_super_dashing():
+			_rl_super_dash_kills += 1
+			reward += 3.0
 	elif _opp_killed_rl:
 		reward -= 10.0
 	else:
-		# 空放冲刺惩罚（从非无敌态触发冲刺但未击杀），抑制 600px 远开局乱交冲刺
-		var started_dash := (not _rl_was_dashing) and live_snap.self_is_invulnerable
-		if started_dash:
-			reward -= 0.35
+		# 普通状态空冲保持 0 惩罚（防变保守）；
+		# 一次性金球激光空放重罚 -2.8（严格大于吃金球 +2.0），根治吃球立刻瞎放赶路
+		if started_super_dash:
+			reward -= 2.8
 
-		# 拾取增益球给予轻量正反馈（引导网络探索吃球收益，仍由击杀 ±10 主导）
+		# 拾取增益球正反馈 + 势能型靠近球过程引导（纯差分零 Reward Hacking）
 		if _enable_powerups and is_instance_valid(_rl_player):
 			var cur_mask := _rl_player.get_buff_mask()
-			if (cur_mask & ~_rl_prev_buff_mask) != 0:
-				reward += 0.8
+			var gained := cur_mask & ~_rl_prev_buff_mask
+			if gained != 0:
+				_rl_pickups += 1
+				reward += 2.0 if (gained & Powerup.bit_for(Powerup.Type.SUPER_DASH)) != 0 else 1.8
 			_rl_prev_buff_mask = cur_mask
+
+			if live_snap.has_powerup and live_snap.powerup_distance < 480.0:
+				var cur_orb_d := live_snap.powerup_distance
+				if _prev_orb_dist < 480.0 and absf(_prev_orb_dist - cur_orb_d) < 160.0:
+					reward += clampf(0.003 * (_prev_orb_dist - cur_orb_d), -0.05, 0.06)
+				_prev_orb_dist = cur_orb_d
+			else:
+				_prev_orb_dist = live_snap.powerup_distance if live_snap.has_powerup else INF
+
+		# 速度纪律：对未达致命速度施加显著惩罚（-0.06/step = -1.2/s），彻底杜绝低速龟缩等 Dash
+		if not live_snap.self_is_lethal:
+			reward -= 0.06
 
 		var dist := live_snap.opponent_distance()
 		var fwd := AiObsEncoder.forward_axis(live_snap)
 		var face_align := live_snap.self_facing.dot(fwd)
-		if live_snap.self_dash_cooldown <= 0.0:
-			reward += 0.01 * maxf(face_align, 0.0)
+		if live_snap.self_is_lethal and live_snap.self_dash_cooldown <= 0.0:
+			# 朝向分严格小于时间税（0.004 < 0.008），确保不击杀永远净亏，杜绝超时摸鱼
+			reward += 0.004 * maxf(face_align, 0.0)
 			if not live_snap.opponent_is_invulnerable:
-				reward += clampf(0.002 * (_prev_dist - dist), -0.08, 0.08)
-		else:
+				reward += clampf(0.0025 * (_prev_dist - dist), -0.08, 0.08)
+		elif live_snap.self_dash_cooldown > 0.0:
 			if dist < 300.0:
 				reward += clampf(0.002 * (dist - _prev_dist), -0.05, 0.05)
 		_prev_dist = dist
@@ -315,7 +348,13 @@ func _finish_step() -> void:
 		"reward": reward,
 		"terminated": terminated,
 		"truncated": truncated,
-		"info": {"outcome": outcome, "steps": _episode_steps},
+		"info": {
+			"outcome": outcome,
+			"steps": _episode_steps,
+			"pickups": _rl_pickups,
+			"super_dashes": _rl_super_dashes,
+			"super_dash_kills": _rl_super_dash_kills,
+		},
 	})
 
 
@@ -346,13 +385,19 @@ func _reset_episode(seed_val: int) -> void:
 	_opp_killed_rl = false
 	_rl_was_dashing = false
 	_rl_prev_buff_mask = 0
+	_rl_pickups = 0
+	_rl_super_dashes = 0
+	_rl_super_dash_kills = 0
+	_prev_orb_dist = INF
 	_orbit_phase = _rng.randf_range(0.0, TAU)
 
 	if _enable_powerups and _powerup_spawner != null:
 		_powerup_spawner.start(_arena_rect(), _rng)
-		# 60% 概率开局直接带一颗场内增益球，大幅提升单局吃球与增益博弈样本密度
-		if _rng.randf() < 0.6:
+		# 对齐真实多球节奏：90% 开局预刷 1 颗、50% 预刷 2 颗，拉高单局争球与吃球反杀样本密度
+		if _rng.randf() < 0.90:
 			_powerup_spawner._spawn_one()
+			if _rng.randf() < 0.50:
+				_powerup_spawner._spawn_one()
 
 	var player_scene: PackedScene = load("res://scene/player/player.tscn")
 
@@ -386,6 +431,10 @@ func _reset_episode(seed_val: int) -> void:
 
 	if opp_input is OrbitTargetInput:
 		(opp_input as OrbitTargetInput).puppet = _opp_player
+	elif opp_input is HumanLancerInput:
+		(opp_input as HumanLancerInput).setup(_opp_player, _rl_player, _powerup_spawner if _enable_powerups else null, _arena_rect(), _rng)
+	elif opp_input is HumanSweeperInput:
+		(opp_input as HumanSweeperInput).setup(_opp_player, _rl_player, _powerup_spawner if _enable_powerups else null, _arena_rect(), _rng)
 
 	_rl_perception.set_up(_rl_player, _players_container,
 			_powerup_spawner if _enable_powerups else null)
@@ -447,10 +496,16 @@ func _random_arena_pos_far_from(other: Vector2, min_dist: float) -> Vector2:
 
 
 func _apply_random_velocity(p: Player) -> void:
-	var speed := _rng.randf_range(150.0, 650.0)
+	var speed := _rng.randf_range(260.0, 960.0)
 	var v := Vector2.from_angle(_rng.randf_range(0.0, TAU)) * speed
 	p.velocity_component.velocity = v
 	p.velocity = v
+
+
+func _make_human_bot_input() -> InputSource:
+	if _rng.randf() < 0.55:
+		return HumanLancerInput.new()
+	return HumanSweeperInput.new()
 
 
 func _make_opponent_input() -> InputSource:
@@ -460,29 +515,42 @@ func _make_opponent_input() -> InputSource:
 		mover.direction = 1.0 if _rng.randf() < 0.5 else -1.0
 		return mover
 
+	if _opponent_mode == "human_bot":
+		return _make_human_bot_input()
+
+	if _opponent_mode == "selfplay":
+		var pool := _list_pool_weights()
+		var roll := _rng.randf()
+		# 60% 抽历史模型池自博弈，20% 拟人高速对手防人类 OOD，20% RuleBrain(mixed) 锚定
+		if not pool.is_empty() and roll < 0.60:
+			var chosen := pool[_rng.randi_range(0, pool.size() - 1)]
+			var rl_opp := RlBrain.new(chosen)
+			rl_opp.use_steering = _use_steering
+			var ai_rl := AiInput.new()
+			ai_rl.players_container = _players_container
+			ai_rl.powerups_container = _powerup_spawner if _enable_powerups else null
+			ai_rl.arena = _arena_rect()
+			ai_rl.rng = _rng
+			ai_rl.decision_log = null
+			ai_rl.brain = rl_opp
+			var d := AiDifficulty.new()
+			d.reaction_delay = _reaction_delay
+			ai_rl.difficulty = d
+			return ai_rl
+		if roll < 0.80:
+			return _make_human_bot_input()
+
+	# mixed 难度：35% 拟人高速直线/大弧线对手 + 65% 五种性格 RuleBrain
+	if _opponent_mode == "rule" and _difficulty_name == "mixed" and _rng.randf() < 0.35:
+		return _make_human_bot_input()
+
 	var ai_input := AiInput.new()
 	ai_input.players_container = _players_container
 	ai_input.powerups_container = _powerup_spawner if _enable_powerups else null
 	ai_input.arena = _arena_rect()
 	ai_input.rng = _rng
 	ai_input.decision_log = null
-
-	if _opponent_mode == "selfplay":
-		var pool := _list_pool_weights()
-		# 80% 抽历史模型池自博弈，20% 混打 RuleBrain(mixed) 锚定策略防退化
-		if not pool.is_empty() and _rng.randf() < 0.8:
-			var chosen := pool[_rng.randi_range(0, pool.size() - 1)]
-			var rl_opp := RlBrain.new(chosen)
-			rl_opp.use_steering = _use_steering
-			ai_input.brain = rl_opp
-			var d := AiDifficulty.new()
-			d.reaction_delay = _reaction_delay
-			ai_input.difficulty = d
-			return ai_input
-		ai_input.difficulty = _make_difficulty("mixed")
-		return ai_input
-
-	ai_input.difficulty = _make_difficulty(_difficulty_name)
+	ai_input.difficulty = _make_difficulty("mixed" if _opponent_mode == "selfplay" else _difficulty_name)
 	return ai_input
 
 
@@ -585,3 +653,139 @@ class StepSentinel extends Node:
 	func _physics_process(delta: float) -> void:
 		if on_tick.is_valid():
 			on_tick.call(delta)
+
+
+## 拟人高速直线枪骑兵（Boom-and-Zoom）：模拟人类拉远鼠标的高速长直线/微弯掠袭，
+## 不做高频微操，持续锁定方向 0.65~1.35s 高速穿刺，贴墙顺滑折返，近身对准果断交 Dash。
+class HumanLancerInput extends InputSource:
+	var _self_p: Player = null
+	var _target_p: Player = null
+	var _powerups: Node2D = null
+	var _arena: Rect2 = Rect2()
+	var _rng: RandomNumberGenerator = null
+	var _commit_dir: Vector2 = Vector2.LEFT
+	var _commit_left: float = 0.0
+	var _dash_check_left: float = 0.15
+	var _dash_pending: bool = false
+
+	func setup(self_p: Player, target_p: Player, powerups: Node2D, arena: Rect2, rng: RandomNumberGenerator) -> void:
+		_self_p = self_p
+		_target_p = target_p
+		_powerups = powerups
+		_arena = arena
+		_rng = rng
+		_pick_new_pass()
+
+	func _pick_new_pass() -> void:
+		if not is_instance_valid(_self_p) or not is_instance_valid(_target_p) or _rng == null:
+			return
+		var aim_pos := _target_p.global_position + _target_p.velocity * _rng.randf_range(0.10, 0.35)
+		# 若附近有增益球且距离近，35% 概率顺手直线冲过去抢球
+		if is_instance_valid(_powerups) and _rng.randf() < 0.35:
+			var best_d := 420.0
+			for c in _powerups.get_children():
+				if c is Powerup and (c as Powerup).is_collectible():
+					var d := _self_p.global_position.distance_to(c.global_position)
+					if d < best_d:
+						best_d = d
+						aim_pos = c.global_position
+		var to_aim := aim_pos - _self_p.global_position
+		var base := to_aim.normalized() if to_aim.length_squared() > 1.0 else Vector2.LEFT
+		_commit_dir = base.rotated(_rng.randf_range(-0.22, 0.22))
+		_commit_left = _rng.randf_range(0.65, 1.35)
+
+	func _physics_process(delta: float) -> void:
+		if not is_instance_valid(_self_p) or not is_instance_valid(_target_p) or _self_p.is_dead():
+			return
+		_commit_left -= delta
+		# 接近四壁时像人类甩鼠标回场中，避免死贴墙角
+		var safe := _arena.grow(-55.0)
+		var pos := _self_p.global_position
+		if not safe.has_point(pos):
+			var to_center := (_arena.get_center() - pos).normalized()
+			_commit_dir = _commit_dir.lerp(to_center, 0.25).normalized()
+			_commit_left = minf(_commit_left, 0.25)
+		elif _commit_left <= 0.0:
+			_pick_new_pass()
+
+		# 高速掠袭近身且船头对准对手时果断交 Dash（按 ~0.15s 人类反应节拍判断，非零延迟自瞄）
+		_dash_check_left -= delta
+		if _dash_check_left <= 0.0:
+			_dash_check_left = 0.15
+			if not _target_p.is_dead() and _self_p.get_dash_cooldown_left() <= 0.0:
+				var to_opp := _target_p.global_position - pos
+				var dist := to_opp.length()
+				var max_range := 640.0 if _self_p.has_buff(Powerup.Type.SUPER_DASH) else 340.0
+				if dist > 20.0 and dist <= max_range:
+					var facing := _self_p.get_facing()
+					if absf(facing.angle_to(to_opp)) < deg_to_rad(24.0):
+						_dash_pending = true
+
+	func get_movement_direction() -> Vector2:
+		return _commit_dir
+
+	func wants_dash() -> bool:
+		var w := _dash_pending
+		_dash_pending = false
+		return w
+
+
+## 拟人大半径高速漂移手：模拟人类持续高速画大圆弧滑行、不减速、抓住侧翼切入角猛冲+Dash。
+class HumanSweeperInput extends InputSource:
+	var _self_p: Player = null
+	var _target_p: Player = null
+	var _powerups: Node2D = null
+	var _arena: Rect2 = Rect2()
+	var _rng: RandomNumberGenerator = null
+	var _orbit_sign: float = 1.0
+	var _switch_timer: float = 1.2
+	var _dash_check_left: float = 0.15
+	var _thrust: Vector2 = Vector2.UP
+	var _dash_pending: bool = false
+
+	func setup(self_p: Player, target_p: Player, powerups: Node2D, arena: Rect2, rng: RandomNumberGenerator) -> void:
+		_self_p = self_p
+		_target_p = target_p
+		_powerups = powerups
+		_arena = arena
+		_rng = rng
+		_orbit_sign = 1.0 if rng.randf() < 0.5 else -1.0
+		_switch_timer = rng.randf_range(1.2, 2.6)
+
+	func _physics_process(delta: float) -> void:
+		if not is_instance_valid(_self_p) or not is_instance_valid(_target_p) or _self_p.is_dead():
+			return
+		_switch_timer -= delta
+		if _switch_timer <= 0.0:
+			_orbit_sign = -_orbit_sign
+			_switch_timer = _rng.randf_range(1.2, 2.6)
+
+		var pos := _self_p.global_position
+		var to_opp := _target_p.global_position - pos
+		var dist := to_opp.length()
+		var dir_opp := to_opp / maxf(dist, 1.0)
+		# 远处带大弧度切入，近处切向高速掠过（大弯道不刹车）
+		var arc_angle := _orbit_sign * (0.42 if dist > 320.0 else 0.78)
+		var desired := dir_opp.rotated(arc_angle)
+
+		# 靠墙时柔顺向场中心偏转，维持高速大圆弧
+		var to_center := _arena.get_center() - pos
+		if to_center.length() > 260.0:
+			desired = (desired + to_center.normalized() * 0.55).normalized()
+		_thrust = desired
+
+		_dash_check_left -= delta
+		if _dash_check_left <= 0.0:
+			_dash_check_left = 0.15
+			if not _target_p.is_dead() and _self_p.get_dash_cooldown_left() <= 0.0:
+				var max_range := 660.0 if _self_p.has_buff(Powerup.Type.SUPER_DASH) else 320.0
+				if dist > 20.0 and dist <= max_range and absf(_self_p.get_facing().angle_to(to_opp)) < deg_to_rad(22.0):
+					_dash_pending = true
+
+	func get_movement_direction() -> Vector2:
+		return _thrust
+
+	func wants_dash() -> bool:
+		var w := _dash_pending
+		_dash_pending = false
+		return w

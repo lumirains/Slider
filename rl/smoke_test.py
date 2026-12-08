@@ -10,7 +10,7 @@ def run_check(opponent: str, steps: int = 100) -> None:
     env = SliderEnv(opponent=opponent, difficulty="normal")
     try:
         obs, info = env.reset(seed=42)
-        assert obs.shape == (20,), f"Unexpected obs shape: {obs.shape}"
+        assert obs.shape == (24,), f"Unexpected obs shape: {obs.shape}"
         t0 = time.perf_counter()
         episodes = 0
         for i in range(steps):

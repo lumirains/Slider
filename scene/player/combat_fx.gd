@@ -9,11 +9,13 @@ extends Node2D
 enum Kind {
 	DEFLECT,
 	WALL_BURST,
+	RESET_RING,
 }
 
 static var _mat_deflect_white: ParticleProcessMaterial = null
 static var _mat_deflect_shield: ParticleProcessMaterial = null
 static var _mat_wall_gold: ParticleProcessMaterial = null
+static var _mat_reset_gold: ParticleProcessMaterial = null
 
 var _kind: int = Kind.DEFLECT
 var _elapsed: float = 0.0
@@ -53,6 +55,20 @@ static func spawn_wall_burst(parent: Node, world_pos: Vector2, wall_normal: Vect
 	fx._color = Color(1.0, 0.86, 0.26, 1.0)
 	fx._attach_burst_particles(
 			_get_wall_gold_material(), 64, 0.36, 0.90, fx._normal.angle())
+	parent.add_child(fx)
+
+
+## 在 parent 下生成一次“一闪连斩”金色再充能脉冲环 + 璀璨金星粒子。
+static func spawn_reset_ring(parent: Node, world_pos: Vector2) -> void:
+	if not is_instance_valid(parent):
+		return
+	var fx := CombatFx.new()
+	fx._kind = Kind.RESET_RING
+	fx.global_position = world_pos
+	fx._flash_duration = 0.28
+	fx._life_duration = 0.40
+	fx._color = Color(1.0, 0.90, 0.30, 1.0)
+	fx._attach_burst_particles(_get_reset_gold_material(), 28, 0.34, 0.95, 0.0)
 	parent.add_child(fx)
 
 
@@ -170,6 +186,48 @@ static func _get_wall_gold_material() -> ParticleProcessMaterial:
 	return _mat_wall_gold
 
 
+static func _get_reset_gold_material() -> ParticleProcessMaterial:
+	if _mat_reset_gold != null:
+		return _mat_reset_gold
+	var mat := ParticleProcessMaterial.new()
+	mat.particle_flag_disable_z = true
+	mat.direction = Vector3(1.0, 0.0, 0.0)
+	mat.spread = 180.0
+	mat.initial_velocity_min = 110.0
+	mat.initial_velocity_max = 260.0
+	mat.damping_min = 240.0
+	mat.damping_max = 380.0
+	mat.gravity = Vector3.ZERO
+	mat.angle_min = -180.0
+	mat.angle_max = 180.0
+	mat.scale_min = 4.0
+	mat.scale_max = 8.0
+	mat.color = Color.WHITE
+
+	var sc := Curve.new()
+	sc.add_point(Vector2(0.0, 1.0))
+	sc.add_point(Vector2(0.55, 0.7))
+	sc.add_point(Vector2(1.0, 0.0))
+	var st := CurveTexture.new()
+	st.curve = sc
+	mat.scale_curve = st
+
+	var grad := Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 0.96, 1.0),
+		Color(1.0, 0.88, 0.30, 0.96),
+		Color(1.0, 0.60, 0.08, 0.0),
+	])
+	var rt := GradientTexture1D.new()
+	rt.gradient = grad
+	mat.color_ramp = rt
+
+	_mat_reset_gold = mat
+	return _mat_reset_gold
+
+
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	if _elapsed >= _life_duration:
@@ -202,3 +260,12 @@ func _draw() -> void:
 			var arc_col := _color.lerp(Color.WHITE, 0.35)
 			arc_col.a = alpha * 0.88
 			draw_arc(Vector2.ZERO, arc_r, base_ang - 1.30, base_ang + 1.30, 20, arc_col, 3.2 * alpha + 0.6, true)
+
+		Kind.RESET_RING:
+			var r_outer := lerpf(16.0, 56.0, ease_out)
+			var r_inner := lerpf(10.0, 38.0, ease_out)
+			var col_outer := _color
+			col_outer.a = alpha * 0.92
+			var col_inner := Color(1.0, 1.0, 0.92, alpha * 0.85)
+			draw_arc(Vector2.ZERO, r_outer, 0.0, TAU, 32, col_outer, 3.0 * alpha + 0.7, true)
+			draw_arc(Vector2.ZERO, r_inner, 0.0, TAU, 24, col_inner, 1.8 * alpha + 0.4, true)

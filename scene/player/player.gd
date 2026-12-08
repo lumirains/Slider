@@ -30,20 +30,27 @@ const AI_BODY_HURT_RADIUS: float = 8.0
 
 ## 冲刺提速阶段的时长，单位秒。
 const DASH_BOOST_DURATION: float = 0.12
-## 冲刺收尾阶段的时长，单位秒。
-const DASH_RECOVER_DURATION: float = 0.08
+## 普通冲刺收尾破绽时长，单位秒（收尾期解除无敌且降速至非致命，形成风险博弈）。
+const DASH_RECOVER_DURATION: float = 0.10
 ## 冲刺结束后进入冷却的时长，单位秒。冷却期间不可再次冲刺，但保留完整机动手感。
 const DASH_COOLDOWN_DURATION: float = 2.0
 
 ## 最低击杀速度阈值（px/s，约 39% max_speed）：常规移动需达此速度船头才进入致命态，
-## 冲刺期间与持有暴走超频（OVERDRIVE）增益时无视此阈值。
+## 冲刺提速期间与持有暴走超频（OVERDRIVE）增益时无视此阈值。
 const LETHAL_SPEED_THRESHOLD: float = 360.0
 ## 冲刺瞬间的速度倍率（相对 max_speed）。
 const DASH_BOOST_SCALE: float = 2.0
-## 金色超频冲刺（激光列车）参数：3.0x 极速、0.30s 横穿大半屏、2.4x 判定宽度与极短 0.22s 冷却。
+## 金色超频冲刺（激光列车）参数：一次性无限时充能（未冲刺前常驻待发），
+## 3.0x 极速、0.30s 横穿大半屏、2.4x 判定宽度；
+## 冲刺期间完成击杀立刻重置充能（单颗金球最多重置 3 次，敏捷收尾 0.06s）；
+## 若空冲未击杀，则立刻失去金球并承受 0.24s（撞墙 0.30s）过热破绽与常规 2.0s 冷却。
 const SUPER_DASH_BOOST_SCALE: float = 3.0
 const SUPER_DASH_BOOST_DURATION: float = 0.30
-const SUPER_DASH_COOLDOWN_DURATION: float = 0.22
+const SUPER_DASH_RECOVER_DURATION: float = 0.24
+const SUPER_DASH_WALL_RECOVER_DURATION: float = 0.30
+const SUPER_DASH_KILL_RECOVER_DURATION: float = 0.06
+const SUPER_DASH_RESET_COOLDOWN: float = 0.12
+const SUPER_DASH_MAX_RESETS: int = 3
 const SUPER_DASH_HIT_RADIUS_SCALE: float = 2.4
 const SUPER_DASH_VISUAL_SCALE: float = 1.85
 ## 暴走超频增益期间的常规极速与转向加速度倍率（温和提速，并无视最低击杀速度阈值）。
@@ -113,6 +120,8 @@ var _is_dashing: bool = false
 var _dash_phase: int = 0 # 0=IDLE, 1=BOOST, 2=RECOVER
 var _dash_phase_left: float = 0.0
 var _is_super_dashing: bool = false
+var _super_dash_got_kill: bool = false
+var _super_dash_resets_left: int = 0
 var _dash_dir: Vector2 = Vector2.UP
 var _is_dead: bool = false
 ## 冲刺剩余冷却时间（秒），走物理帧递减以保证同 seed 确定性。
@@ -204,6 +213,9 @@ func _physics_process(delta: float) -> void:
 	if not _active_buffs.is_empty():
 		var expired: Array[int] = []
 		for btype in _active_buffs.keys():
+			# 金球为一次性无限时充能：只要尚未冲刺发射就永久常驻（直至冲刺消耗或死亡）
+			if int(btype) == Powerup.Type.SUPER_DASH:
+				continue
 			var entry: Dictionary = _active_buffs[btype]
 			entry["left"] = maxf(float(entry["left"]) - delta, 0.0)
 			if float(entry["left"]) <= 0.0:
@@ -286,11 +298,15 @@ func dash(direction: Vector2) -> void:
 	_update_head_transform()
 
 	if _is_super_dashing:
+		# 一次性消费金球：发射瞬间消耗，仅在冲刺期内击杀对手时重置返还
+		_super_dash_got_kill = false
+		_active_buffs.erase(Powerup.Type.SUPER_DASH)
+		queue_redraw()
 		_set_super_dash_scale(true)
 		super_dash_event.emit("start", global_position)
 
 
-## 推进物理帧冲刺状态机：处理金色列车撞墙提前急停、光束余晖与收尾冷却。
+## 推进物理帧冲刺状态机：处理金色列车撞墙提前急停、过热收尾破绽与击杀重置冷却。
 func _advance_dash_phase(delta: float) -> void:
 	if _dash_phase == 1 and _is_super_dashing:
 		for i in range(get_slide_collision_count()):
@@ -303,23 +319,30 @@ func _advance_dash_phase(delta: float) -> void:
 	if _dash_phase == 1 and _dash_phase_left <= 0.0:
 		_end_dash_boost(false, Vector2.ZERO, Vector2.ZERO)
 	elif _dash_phase == 2 and _dash_phase_left <= 0.0:
+		var got_reset := _is_super_dashing and _super_dash_got_kill and has_buff(Powerup.Type.SUPER_DASH)
 		_is_dashing = false
 		_dash_phase = 0
-		var used_super := _is_super_dashing
 		_is_super_dashing = false
-		_dash_cooldown_total = SUPER_DASH_COOLDOWN_DURATION if (used_super or has_buff(Powerup.Type.SUPER_DASH)) else DASH_COOLDOWN_DURATION
+		_super_dash_got_kill = false
+		# 冲刺击杀触发重置时进入 0.12s 敏捷连斩间隔；空冲或普通冲刺走常规 2.0s 冷却
+		_dash_cooldown_total = SUPER_DASH_RESET_COOLDOWN if got_reset else DASH_COOLDOWN_DURATION
 		_dash_cooldown_left = _dash_cooldown_total
 
 
 func _end_dash_boost(hit_wall: bool, wall_pos: Vector2, wall_normal: Vector2) -> void:
+	var recover_dur := DASH_RECOVER_DURATION
 	if _is_super_dashing:
+		if _super_dash_got_kill:
+			recover_dur = SUPER_DASH_KILL_RECOVER_DURATION
+		else:
+			recover_dur = SUPER_DASH_WALL_RECOVER_DURATION if hit_wall else SUPER_DASH_RECOVER_DURATION
 		if hit_wall:
 			CombatFx.spawn_wall_burst(get_parent(), wall_pos, wall_normal)
 			super_dash_event.emit("wall_hit", wall_pos)
 		_set_super_dash_scale(false)
 
 	_dash_phase = 2
-	_dash_phase_left = DASH_RECOVER_DURATION
+	_dash_phase_left = recover_dur
 	var recover_dir := velocity.normalized() if velocity.length_squared() > 1.0 else _dash_dir
 	velocity_component.velocity = recover_dir * velocity_component.max_speed * DASH_RECOVER_SCALE
 
@@ -341,20 +364,31 @@ func get_facing() -> Vector2:
 
 
 ## 船头当前是否具备击杀判定：
-## - 冲刺期间（含金色激光冲刺）强制致命；
+## - 冲刺提速期（BOOST）强制致命；收尾破绽期（RECOVER）降速解除强制致命；
 ## - 持有粉球暴走超频（OVERDRIVE）时无视最低速度阈值，全程致命；
-## - 常规滑行需速度达到 LETHAL_SPEED_THRESHOLD（420 px/s）以上才进入致命态。
+## - 常规滑行需速度达到 LETHAL_SPEED_THRESHOLD（360 px/s）以上才进入致命态。
 func is_lethal() -> bool:
 	if _is_dead:
 		return false
-	if _is_dashing or has_buff(Powerup.Type.OVERDRIVE):
+	if (_is_dashing and _dash_phase == 1) or has_buff(Powerup.Type.OVERDRIVE):
 		return true
 	return velocity.length() >= LETHAL_SPEED_THRESHOLD
 
 
-## 当前是否处于无敌状态：冲刺期间、持有护盾增益或处于重生保护期时免疫撞击伤害。
+## 当前是否处于无敌状态：仅冲刺提速期（BOOST）、持有护盾增益或重生保护期免疫撞击；
+## 冲刺收尾阶段（RECOVER）解除无敌，成为可被对手抓住反杀的过热破绽。
 func is_invulnerable() -> bool:
-	return _is_dashing or has_buff(Powerup.Type.SHIELD) or _respawn_invuln_left > 0.0
+	return (_is_dashing and _dash_phase == 1) or has_buff(Powerup.Type.SHIELD) or _respawn_invuln_left > 0.0
+
+
+## 是否正处于冲刺提速段（供 RL 准确识别本次是否触发了冲刺，不受护盾/重生无敌干扰）。
+func is_dashing_boost() -> bool:
+	return _is_dashing and _dash_phase == 1
+
+
+## 当前冲刺是否正在执行金色激光列车冲刺（含其能量已耗尽的最后一发）。
+func is_super_dashing() -> bool:
+	return _is_dashing and _is_super_dashing
 
 
 ## 赋予重生短无敌保护（由 Main 在玩家复活重建时调用，开局首轮不触发）。
@@ -373,6 +407,7 @@ func apply_buff(buff_type: int, duration: float) -> void:
 	_active_buffs[buff_type] = {"left": dur, "duration": dur}
 	if buff_type == Powerup.Type.SUPER_DASH:
 		_dash_cooldown_left = 0.0
+		_super_dash_resets_left = SUPER_DASH_MAX_RESETS
 	queue_redraw()
 
 
@@ -441,11 +476,17 @@ func get_dash_cooldown_left() -> float:
 ## - 船身（Body）/ 船头（Head）：表达冲刺冷却与冲刺爆发；
 ## - 共享破风粒子（SupersonicFx）：通过 emitting 开关 + 平滑渐入密度实现自然燃起与飘散，绝不突兀显隐。
 func _update_combat_visuals(delta: float = 0.0) -> void:
-	if _is_dashing:
+	if _is_dashing and _dash_phase == 1:
 		body.amount_ratio = 1.0
 		body.speed_scale = 2.8 if _is_super_dashing else 2.0
 		head.amount_ratio = 1.0
 		head.speed_scale = 3.2 if _is_super_dashing else 2.5
+	elif _is_dashing and _dash_phase == 2:
+		# 收尾过热破绽期：粒子明显稀疏缓慢，直观提示对手此时无护体、可反杀
+		body.amount_ratio = 0.18
+		body.speed_scale = 0.28
+		head.amount_ratio = 0.15
+		head.speed_scale = 0.25
 	elif _dash_cooldown_left > 0.0:
 		var progress := 1.0 - clampf(_dash_cooldown_left / maxf(_dash_cooldown_total, 0.01), 0.0, 1.0)
 		body.amount_ratio = lerpf(0.25, 0.85, progress)
@@ -475,7 +516,7 @@ func _update_combat_visuals(delta: float = 0.0) -> void:
 				if has_overdrive:
 					target_speed = 1.30
 				else:
-					var speed_t := clampf((velocity.length() - LETHAL_SPEED_THRESHOLD) / 560.0, 0.0, 1.0)
+					var speed_t := clampf((velocity.length() - LETHAL_SPEED_THRESHOLD) / 740.0, 0.0, 1.0)
 					target_speed = lerpf(0.90, 1.50, speed_t)
 			var blend := 1.0 - exp(-7.0 * maxf(delta, 0.016))
 			_supersonic_intensity = lerpf(_supersonic_intensity, 1.0, blend)
@@ -502,6 +543,8 @@ func die() -> void:
 	_is_dashing = false
 	_dash_phase = 0
 	_is_super_dashing = false
+	_super_dash_got_kill = false
+	_super_dash_resets_left = 0
 	_set_super_dash_scale(false)
 	_active_buffs.clear()
 	_respawn_invuln_left = 0.0
@@ -772,6 +815,17 @@ func _resolve_player_contact(victim: Player, contact_pos: Vector2) -> void:
 
 	var victim_invuln := victim.is_invulnerable()
 	if is_lethal() and not victim_invuln:
+		# 一闪连斩：超级激光提速期间击杀对手，在重置次数上限内立刻返还金球（单发多杀去重）
+		if _is_super_dashing and _dash_phase == 1 and not _super_dash_got_kill:
+			_super_dash_got_kill = true
+			if _super_dash_resets_left > 0:
+				_super_dash_resets_left -= 1
+				_active_buffs[Powerup.Type.SUPER_DASH] = {
+					"left": 1.0,
+					"duration": 1.0,
+				}
+				CombatFx.spawn_reset_ring(get_parent(), global_position)
+				queue_redraw()
 		show_hit()
 		hit_landed.emit(player_id, victim)
 		victim.die()

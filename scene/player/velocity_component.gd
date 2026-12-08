@@ -14,10 +14,10 @@ class_name VelocityComponent
 extends Node
 
 ## 速度上限，单位 px/s（边界墙已加固至 200px 厚，可安全支持更高巡航极速）。
-@export var max_speed: float = 920.0
+@export var max_speed: float = 1100.0
 
 ## 加速度系数，越大越跟手。它是指数平滑的系数，不是每帧固定增量。
-@export var acceleration: float = 1.0
+@export var acceleration: float = 0.85
 
 ## 当前速度，单位 px/s。位移结束后会被 move_and_slide 的结果覆盖。
 var velocity: Vector2 = Vector2.ZERO

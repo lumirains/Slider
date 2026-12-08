@@ -64,10 +64,12 @@ func _run_all() -> void:
 	await _test_high_speed_kill()
 	await _test_overdrive_ignores_speed()
 	await _test_super_dash_swept_kill_and_wall()
+	await _test_dash_recover_and_one_shot_miss()
+	await _test_super_dash_reset_on_kill_and_cap()
 
 	_clear_world()
 	if _failures.is_empty():
-		print("combat_rules_check: ALL 4 SCENARIOS PASSED")
+		print("combat_rules_check: ALL 6 SCENARIOS PASSED")
 		quit(0)
 	else:
 		print("combat_rules_check: FAILED (%d)" % _failures.size())
@@ -140,3 +142,50 @@ func _test_super_dash_swept_kill_and_wall() -> void:
 	_assert(b.is_dead(), "SUPER_DASH 3.0x swept capsule must kill off-axis target without tunneling")
 	_assert(a.global_position.x > 650.0, "SUPER_DASH must travel across arena up to wall")
 	_assert(wall_hit_events[0] >= 1, "SUPER_DASH hitting wall must emit wall_hit event and stop early")
+
+
+func _test_dash_recover_and_one_shot_miss() -> void:
+	_clear_world()
+	var a := _make_player(1, Vector2(200.0, 300.0))
+	a.apply_buff(Powerup.Type.SUPER_DASH, 6.0)
+	# 金球不限时：等待若干物理帧后依然保持满格待发（ratio == 1.0）
+	await _step_frames(15)
+	_assert(a.has_buff(Powerup.Type.SUPER_DASH) and is_equal_approx(a.get_buff_ratio(Powerup.Type.SUPER_DASH), 1.0),
+			"SUPER_DASH buff must not expire before dashing")
+	var inp := a.input_source as StubInput
+	inp.dir = Vector2.RIGHT
+	inp.dash_once = true
+
+	# 第 2 帧处于 BOOST 期：无敌、致命，且一次性金球已被消费
+	await _step_frames(2)
+	_assert(a.is_invulnerable(), "Dash BOOST phase must be invulnerable")
+	_assert(a.is_lethal(), "Dash BOOST phase must be lethal")
+	_assert(not a.has_buff(Powerup.Type.SUPER_DASH), "One-shot SUPER_DASH must consume buff on launch")
+
+	# 第 20 帧（0.33s）已进入 0.24s RECOVER 过热破绽期：不无敌、不致命
+	await _step_frames(18)
+	_assert(not a.is_invulnerable(), "Dash RECOVER phase must NOT be invulnerable")
+	_assert(not a.is_lethal(), "Dash RECOVER phase must NOT be lethal")
+
+	# 收尾完全结束后，空冲必须进入常规 2.0s 冷却（而非短冷却）
+	await _step_frames(20)
+	_assert(a.get_dash_cooldown_left() > 1.5, "Missed SUPER_DASH must enter normal 2.0s cooldown")
+
+
+func _test_super_dash_reset_on_kill_and_cap() -> void:
+	_clear_world()
+	var a := _make_player(1, Vector2(180.0, 300.0))
+	var b := _make_player(2, Vector2(420.0, 300.0))
+	a.apply_buff(Powerup.Type.SUPER_DASH, 6.0)
+	var inp := a.input_source as StubInput
+	inp.dir = Vector2.RIGHT
+	inp.dash_once = true
+
+	# 冲刺中途击杀 b -> 立刻返还金球（reset on kill）
+	await _step_frames(12)
+	_assert(b.is_dead(), "SUPER_DASH must kill target on path")
+	_assert(a.has_buff(Powerup.Type.SUPER_DASH), "SUPER_DASH kill must reset and restore gold buff")
+
+	# 敏捷收尾（0.06s）+ 短间隔（0.12s）后立刻可以连斩下一发，冷却远小于 1.0s
+	await _step_frames(20)
+	_assert(a.get_dash_cooldown_left() <= 0.05, "SUPER_DASH kill reset must finish recover + short CD quickly")

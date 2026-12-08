@@ -16,8 +16,8 @@ script = ExtResource("1_g1cbd")
 
 [node name="VelocityComponent" parent="." instance=ExtResource("1_5rvxm")]
 unique_name_in_owner = true
-max_speed = 920
-acceleration = 1.0
+max_speed = 1100
+acceleration = 0.85
 
 [node name="Visual" type="Node2D" parent="."]
 

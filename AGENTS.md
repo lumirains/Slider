@@ -11,8 +11,8 @@
   4. **物理确定性**：位移、冲刺、冷却与判定严格在 `_physics_process` 推进，保证同 `match_seed` 可复现。
 
 ## 2. 分支与发布状态
-- `main`：稳定可发布分支（`v0.3.0` 已发布至 GitHub Releases 与 `lumirains.itch.io/slider`，切勿直接往 `main` 推实验性 RL 代码）。
-- `feat/rl-playground`：**当前分支**，专用于无头仿真解耦、Python RL 训练管线与 `RlBrain` 落地；待跑赢 `RuleBrain` 基准后再合回 `main`。
+- `main`：稳定可发布分支（`v0.4.0` 已合入 RL 纯 GDScript 推理、高速狗斗速度阈值、扫掠判定与一闪金球机制，并发布至 GitHub Releases 与 `lumirains.itch.io/slider`）。
+- `feat/rl-playground`：RL 训练与实验分支（持续探索新模型/课程时在此开发，验证达标后再合回 `main`）。
 - 跨项目 2D/3D 模板裁剪工具独立存放在 `D:\Tools\GodotEngine\TemplateBuilder`（`lumirains/GodotTemplateBuilder`）。
 
 ## 3. 本机工具与常用命令
@@ -22,19 +22,22 @@
   ```powershell
   $godot = "D:\Tools\GodotEngine\4.7.2\Godot_v4.7.2-stable_win64_console.exe"
   & $godot --headless --path . --script res://tests/script_check.gd
+  & $godot --headless --path . --script res://tests/combat_rules_check.gd
   & $godot --headless --path . --script res://tests/ai_smoke.gd
   & $godot --headless --path . --script res://tests/music_check.gd
   & $godot --headless --path . --script res://tests/ai_bench.gd -- --games=5
   ```
 - **导出命令**：`--headless --path . --export-release "Windows Desktop" "..\Games\Slider.exe"` 或 `"Web" "..\Games\SliderWeb\index.html"`（均已配好 `2d_minimal` 精简模板）。
 
-## 4. 关键玩法机制与 AI 架构（RL 对齐基准）
-- **最新战斗规则**（`scene/player/player.gd`）：
-  - 存活船头碰撞即致命；冲刺（`2.0s` CD）及护盾期间**无敌**；
-  - 3 种可同时叠加的场地增益球（`scene/player/powerup.gd`）：`SUPER_DASH`（金，0.55s CD / 2.5x 冲刺）、`SHIELD`（青，无敌）、`OVERDRIVE`（粉，1.22x 极速 / 1.50x 加速度）；
-  - 碰撞箱区分：人类宽容判定（头 `14.0` / 身 `5.5`），**AI 之间严格对称（头 `11.5` / 身 `8.0`）**。
+## 4. 关键玩法机制与 AI 架构（v0.4.0 基准）
+- **最新战斗规则**（`scene/player/player.gd`、`combat_fx.gd`）：
+  - 巡航极速 `1100 px/s`（`accel = 0.85`），常规移动需达 **`360 px/s`** 进入致命态（共享纯白破风粒子指示），低速撞击或撞无敌触发弹反火花 + 法向轻推；
+  - 物理帧状态机冲刺 + 连续路径扫掠（Swept Capsule）判定杜绝高速穿模；仅 `BOOST` 提速期无敌，`RECOVER` 收尾期解除无敌形成反杀破绽；复活附带 `1.5s` 重生无敌保护；
+  - 3 种可叠加增益球（场上上限 4 颗，金 40% / 粉 40% / 青 20%）：`SUPER_DASH`（金，无限时一次性 `3.0x` 宽幅激光列车，冲刺击杀重置充能最多 3 次，空冲吃 `0.24s/0.30s` 过热破绽）、`OVERDRIVE`（粉，提速且无视速度阈值）、`SHIELD`（青，`4.0s` 无敌）；
+  - 碰撞箱区分：人类宽容判定（头 `14.0` / 身 `5.5`），**AI 之间严格对称（头 `11.5` / 身 `8.0`）**；边界墙厚 `200px` 防穿墙。
 - **现有 AI 管道**（`scene/ai/`）：
-  `AiInput` → `AiPerception` → `AiSnapshot`（含自身/对手位姿速度、冲刺冷却、最近增益球）→ `AiBrainBase`（当前实现为 `RuleBrain`）→ `AiAction` → `AiFlightController`。
+  `AiInput` → `AiPerception` → `AiSnapshot` → `AiBrainBase`（`RuleBrain` / `RlBrain`，ModeChoose 一键切换）→ `AiAction` → `AiFlightController`。
+  `RlBrain` 使用纯 GDScript 推理 24 维相对观测 `64×64 tanh` MLP（[ppo_policy.json](file:///d:/Projects/GodotProjects/Slider/scene/ai/weights/ppo_policy.json)，静态权重缓存），含真空期/安全近球 `RL_ORB` 抢球与一次性超级激光 `±24°` 防误触保险栓。
 
 ## 5. RL 阶段交接目标（详见 `docs/AI_REFACTOR_AND_RL_PLAN.md` §4–§6）
 1. **检查训练环境**：核实 `D:\Tools\Anaconda` 中的 Python、PyTorch CUDA（RTX 3090）、`gymnasium` 与 `stable-baselines3`。

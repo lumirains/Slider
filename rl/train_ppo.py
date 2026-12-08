@@ -85,7 +85,7 @@ def make_env_fn(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--opponent", default="circle", choices=["circle", "rule", "selfplay"])
+    parser.add_argument("--opponent", default="circle", choices=["circle", "rule", "human_bot", "selfplay"])
     parser.add_argument("--difficulty", default="normal")
     parser.add_argument("--timesteps", type=int, default=40000)
     parser.add_argument("--n-envs", type=int, default=4)

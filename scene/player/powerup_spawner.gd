@@ -9,26 +9,16 @@ const SPAWN_INTERVAL: float = 3.8
 const MAX_ACTIVE_POWERUPS: int = 4
 const SPAWN_MARGIN: float = 110.0
 
-## 加权增益池（20 份）：金球 SUPER_DASH 50%、粉球 OVERDRIVE 35%、青球 SHIELD 15%。
+## 加权增益池（10 份）：金球 SUPER_DASH 40%、粉球 OVERDRIVE 40%、青球 SHIELD 20%。
 const BUFF_POOL: Array[int] = [
 	Powerup.Type.SUPER_DASH,
 	Powerup.Type.SUPER_DASH,
 	Powerup.Type.SUPER_DASH,
 	Powerup.Type.SUPER_DASH,
-	Powerup.Type.SUPER_DASH,
-	Powerup.Type.SUPER_DASH,
-	Powerup.Type.SUPER_DASH,
-	Powerup.Type.SUPER_DASH,
-	Powerup.Type.SUPER_DASH,
-	Powerup.Type.SUPER_DASH,
 	Powerup.Type.OVERDRIVE,
 	Powerup.Type.OVERDRIVE,
 	Powerup.Type.OVERDRIVE,
 	Powerup.Type.OVERDRIVE,
-	Powerup.Type.OVERDRIVE,
-	Powerup.Type.OVERDRIVE,
-	Powerup.Type.OVERDRIVE,
-	Powerup.Type.SHIELD,
 	Powerup.Type.SHIELD,
 	Powerup.Type.SHIELD,
 ]

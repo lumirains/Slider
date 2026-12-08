@@ -118,7 +118,8 @@ func _physics_process(delta: float) -> void:
 		_frames_since_refresh = 0
 	if _last_action.use_steering:
 		_last_thrust = _flight_controller.compute_thrust(
-				delayed_snap, _last_action.move_direction, arena, _last_action.apply_center_pull)
+				delayed_snap, _last_action.move_direction, arena,
+				_last_action.apply_center_pull, _last_action.velocity_cancel_scale)
 	else:
 		_last_thrust = _last_action.move_direction
 	if _last_action.wants_dash:
