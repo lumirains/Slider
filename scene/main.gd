@@ -79,6 +79,8 @@ var player_2_instance: Player
 var _opponent: int = Opponent.HUMAN
 ## 当前混战模式总参战人数（由 ModeChoose 传入，默认 4）。
 var _brawl_player_count: int = DEFAULT_BRAWL_PLAYER_COUNT
+## 本局所有 AI 是否使用强化学习大脑（由 ModeChoose 的 BrainToggle 开关决定）。
+var _use_rl_brain: bool = false
 
 ## 本局共用随机源：AI 的瞄准误差/绕圈起手从这里取数。
 ## 开局按 match_seed 播种后，注入给每个 AI 输入源（见 _on_mode_selected）。
@@ -140,9 +142,11 @@ func _process(_delta: float) -> void:
 
 
 ## 由 ModeChoose 在按下开始时调用。
-func _on_mode_selected(opponent: int, brawl_count: int = DEFAULT_BRAWL_PLAYER_COUNT) -> void:
+func _on_mode_selected(opponent: int, brawl_count: int = DEFAULT_BRAWL_PLAYER_COUNT,
+		use_rl_brain: bool = false) -> void:
 	_opponent = opponent
 	_brawl_player_count = clampi(brawl_count, MIN_BRAWL_PLAYER_COUNT, MAX_BRAWL_PLAYER_COUNT)
+	_use_rl_brain = use_rl_brain
 
 	# 先播种再建输入源：双方 AI 共用这一个随机源，同 seed 必同结果。
 	# seed >= 0 是 runner 给的固定种子；负数随机化，实际种子照样记进日志头，
@@ -256,6 +260,8 @@ func _make_input_source(player_id: int) -> InputSource:
 		var factory: Variant = ai_brain_factories[player_id]
 		if factory is Callable and (factory as Callable).is_valid():
 			ai_input.brain = (factory as Callable).call()
+	elif _use_rl_brain:
+		ai_input.brain = RlBrain.new(RlBrain.DEFAULT_WEIGHTS_PATH)
 	if ai_difficulty_overrides.has(player_id) and ai_difficulty_overrides[player_id] is AiDifficulty:
 		ai_input.difficulty = ai_difficulty_overrides[player_id]
 	elif _is_brawl_mode():

@@ -13,6 +13,10 @@ extends AiBrainBase
 
 const DEFAULT_WEIGHTS_PATH := "res://scene/ai/weights/ppo_policy.json"
 
+## 静态权重缓存（path -> {"obs_dim": int, "use_powerups": bool, "layers": Array[Dictionary]}），
+## 8 AI 混战与复活重建共享同一份只读只解析一次的权重数组，零重复磁盘 IO 与内存开销。
+static var _weight_cache: Dictionary = {}
+
 ## 是否启用共享飞控层（惯性补偿 + 向心牵引），需与训练时保持一致。
 var use_steering: bool = true
 ## 该权重是否在开启增益球的环境中训练。false 时将观测向量中的增益球槽位清零，
@@ -34,9 +38,16 @@ func is_loaded() -> bool:
 	return not _layers.is_empty()
 
 
-## 从 JSON 权重文件加载 MLP 参数。返回是否加载成功。
+## 从 JSON 权重文件加载 MLP 参数（命中静态缓存时零解析开销）。返回是否加载成功。
 func load_weights(path: String) -> bool:
 	_layers.clear()
+	if _weight_cache.has(path):
+		var cached: Dictionary = _weight_cache[path]
+		_obs_dim = int(cached["obs_dim"])
+		use_powerups = bool(cached["use_powerups"])
+		_layers = cached["layers"]
+		return not _layers.is_empty()
+
 	if not FileAccess.file_exists(path):
 		push_warning("RlBrain: 权重文件不存在: %s" % path)
 		return false
@@ -89,6 +100,11 @@ func load_weights(path: String) -> bool:
 			"act": String(layer_dict.get("activation", "none")),
 		})
 
+	_weight_cache[path] = {
+		"obs_dim": _obs_dim,
+		"use_powerups": use_powerups,
+		"layers": _layers,
+	}
 	return true
 
 
